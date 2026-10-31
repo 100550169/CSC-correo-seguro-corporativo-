@@ -1,0 +1,24 @@
+# Entorno virtual de Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos generados en tiempo de ejecución.
+# NUNCA se deben subir al repositorio: contienen la base de datos (hashes,
+# claves privadas protegidas, mensajes cifrados) y los logs de auditoría.
+# El enunciado penaliza entregar secretos, credenciales o claves privadas.
+instance/
+logs/
+*.db
+*.pem
+
+# Documentación de estudio para NotebookLM (informes por iteración con
+# capturas). Se genera en local con tools/generar_informe.py y NO se sube.
+docs/informes/
+
+# Enunciado de la práctica (material de la asignatura, no es código).
+*.pdf
+
+# Configuración local del editor / Claude Code.
+.claude/

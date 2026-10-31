@@ -1,0 +1,28 @@
+{# Pantalla de registro con medidor de fortaleza (password.js).
+   El medidor es solo orientativo en el navegador: la política real se
+   comprueba en el servidor (UserManager.validate_password_policy). #}
+{% extends "base.html" %}
+{% block title %}Registro{% endblock %}
+{% block content %}
+<div class="auth">
+  <section class="card auth-card">
+    <h1>Crear cuenta</h1>
+    <p class="muted">Al registrarte se derivará el hash de tu contraseña con una sal única y se generarán tus pares de claves de cifrado y de firma, protegidos con tu contraseña.</p>
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="username">Usuario</label>
+      <input id="username" name="username" value="{{ username }}" required maxlength="32"
+             pattern="[a-z0-9._\-]{3,32}" title="3-32 caracteres: minúsculas, números, . _ -" autofocus>
+      <label for="password">Contraseña</label>
+      <input id="password" name="password" type="password" required minlength="12" maxlength="256">
+      <div class="meter" aria-hidden="true"><div class="meter-bar" id="meter-bar"></div></div>
+      <p class="small muted" id="meter-text">Mínimo 12 caracteres y 3 tipos (minúsculas, mayúsculas, números, símbolos).</p>
+      <label for="password_confirm">Repite la contraseña</label>
+      <input id="password_confirm" name="password_confirm" type="password" required maxlength="256">
+      <button type="submit" class="btn btn-primary btn-block">Registrar</button>
+    </form>
+    <p class="muted small">¿Ya tienes cuenta? <a href="{{ url_for('web.login') }}">Inicia sesión</a></p>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/password.js') }}"></script>{% endblock %}

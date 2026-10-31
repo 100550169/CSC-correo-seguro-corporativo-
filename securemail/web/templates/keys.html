@@ -1,0 +1,64 @@
+{# Gestión de claves (RF-06): ver huellas, descargar públicas, exportar la
+   privada cifrada con passphrase y verificar un PEM público importado. #}
+{% extends "base.html" %}
+{% block title %}Claves{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Gestión de claves</h1></div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Mis claves públicas</h2>
+    <dl class="security-grid">
+      <dt>Cifrado (RSA-OAEP)</dt><dd><code>{{ info.enc_fp or 'huella pendiente de implementar' }}</code></dd>
+      <dt>Firma (Ed25519)</dt><dd><code>{{ info.sig_fp or 'huella pendiente de implementar' }}</code></dd>
+    </dl>
+    {% if not is_preview %}
+    <p>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='cifrado') }}">Descargar pública de cifrado (PEM)</a>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='firma') }}">Descargar pública de firma (PEM)</a>
+    </p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Exportar mi clave privada</h2>
+    <p class="muted small">Se descarga como PEM PKCS#8 <strong>cifrado</strong> con la passphrase que elijas. Nunca se exporta sin cifrar.</p>
+    <form method="post" action="{{ url_for('web.export_private_key') }}" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="kind">Clave</label>
+      <select id="kind" name="kind">
+        <option value="firma">Privada de firma</option>
+        <option value="cifrado">Privada de cifrado</option>
+      </select>
+      <label for="passphrase">Passphrase de exportación</label>
+      <input id="passphrase" name="passphrase" type="password" required minlength="12" maxlength="256">
+      <button type="submit" class="btn btn-primary">Exportar PEM cifrado</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Verificar la clave pública de un compañero</h2>
+  <p class="muted small">Pega o sube el PEM que tu compañero te ha dado por otro canal. Se valida y se compara su huella con la del directorio del servidor.</p>
+  <form method="post" action="{{ url_for('web.verify_public_key') }}" enctype="multipart/form-data" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="owner">Empleado</label>
+    <input id="owner" name="owner" maxlength="32" placeholder="usuario">
+    <label for="pem_text">PEM de clave pública</label>
+    <textarea id="pem_text" name="pem_text" rows="5" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
+    <label for="pem_file">…o sube un fichero .pem</label>
+    <input id="pem_file" name="pem_file" type="file" accept=".pem">
+    <button type="submit" class="btn btn-primary">Validar y comparar</button>
+  </form>
+
+  {% if check %}
+  <div class="check {{ 'check-ok' if check.matches else 'check-bad' if check.matches is defined else '' }}">
+    <p>Tipo: <strong>{{ check.description }}</strong></p>
+    <p>Huella: <code>{{ check.fingerprint }}</code></p>
+    {% if check.matches is defined %}
+      <p>{{ 'Coincide con el directorio para ' ~ check.owner if check.matches else 'NO coincide con el directorio para ' ~ check.owner ~ ': posible clave suplantada.' }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

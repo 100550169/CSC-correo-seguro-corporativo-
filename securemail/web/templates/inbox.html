@@ -1,0 +1,34 @@
+{# Bandeja de entrada / enviados. Solo muestra METADATOS: el cuerpo está
+   cifrado y únicamente se descifra al abrir el correo en el visor. #}
+{% extends "base.html" %}
+{% block title %}{{ 'Bandeja de entrada' if folder == 'inbox' else 'Enviados' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Bandeja de entrada' if folder == 'inbox' else 'Enviados' }}</h1>
+  <a href="{{ url_for('web.compose') }}" class="btn btn-primary">Redactar</a>
+</div>
+
+{% if messages %}
+<ul class="mail-list">
+  {% for m in messages %}
+  <li>
+    {% if folder == 'inbox' %}
+    <a class="mail-row" href="{{ url_for('web.view_message', msg_id=m.msg_id) }}">
+    {% else %}
+    <div class="mail-row">
+    {% endif %}
+      <span class="mail-peer">{{ m.sender if folder == 'inbox' else 'Para: ' ~ m.recipient }}</span>
+      <span class="mail-subject">{{ m.subject }}</span>
+      <span class="mail-date">{{ m.timestamp[:16].replace('T', ' ') }}</span>
+      <span class="badge badge-locked" title="Cuerpo cifrado; se verifica al abrir">&#128274; cifrado</span>
+    {% if folder == 'inbox' %}</a>{% else %}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if folder == 'sent' %}
+<p class="muted small">Los correos enviados están cifrados con la clave pública del destinatario: ni siquiera el remitente puede volver a descifrarlos (decisión de diseño a comentar en la memoria).</p>
+{% endif %}
+{% else %}
+<div class="card empty">No hay correos{{ ' recibidos' if folder == 'inbox' else ' enviados' }}.</div>
+{% endif %}
+{% endblock %}
