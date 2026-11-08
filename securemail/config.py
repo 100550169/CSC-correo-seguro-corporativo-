@@ -97,15 +97,15 @@ PREVIEW_MODE_ENABLED: bool = True
 #   * Firma: Ed25519 (o ECDSA P-256 / RSA-PSS).
 # Preguntaos en cada uno: ¿qué ataque mitiga este valor? ¿qué coste tiene?
 
-ARGON2_TIME_COST: int | None = None        # TODO (alumnos): nº de pasadas (t)
-ARGON2_MEMORY_COST_KIB: int | None = None  # TODO (alumnos): memoria en KiB (m)
-ARGON2_PARALLELISM: int | None = None      # TODO (alumnos): hilos (p)
-ARGON2_HASH_LENGTH: int | None = None      # TODO (alumnos): bytes de salida
-PASSWORD_SALT_BYTES: int | None = None     # TODO (alumnos): bytes de sal
+ARGON2_TIME_COST: int | None = 7  
+ARGON2_MEMORY_COST_KIB: int | None = 131072 
+ARGON2_PARALLELISM: int | None = 2     # hilos (p)
+ARGON2_HASH_LENGTH: int | None = 32    # bytes de salida
+PASSWORD_SALT_BYTES: int | None = 16   # bytes de sal
 
-AES_KEY_BYTES: int | None = None           # TODO (alumnos): tamaño de clave AES
-GCM_NONCE_BYTES: int | None = None         # TODO (alumnos): tamaño del nonce/IV
-GCM_TAG_BYTES: int | None = None           # TODO (alumnos): tamaño de la etiqueta
+AES_KEY_BYTES: int | None = 16          # tamaño de clave AES
+GCM_NONCE_BYTES: int | None = 12        # tamaño del nonce/IV
+GCM_TAG_BYTES: int | None = 16           # tamaño de la etiqueta
 
-RSA_KEY_BITS: int | None = None            # TODO (alumnos): tamaño del módulo RSA
-RSA_PUBLIC_EXPONENT: int | None = None     # TODO (alumnos): exponente público
+RSA_KEY_BITS: int | None = 3072            # tamaño del módulo RSA
+RSA_PUBLIC_EXPONENT: int | None = 65537     # exponente público
