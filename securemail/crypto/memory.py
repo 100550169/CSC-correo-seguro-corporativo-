@@ -22,24 +22,13 @@ from __future__ import annotations
 
 
 def zeroize(buffer: bytearray) -> None:
-    """Sobrescribe con ceros todo el contenido de ``buffer``.
+    """Sobrescribe con ceros todo el contenido de ``buffer``."""
+    #comprueba que "buffer" es del tipo bytearray.
+    if type(buffer)!= bytearray:
+        raise TypeError ("Valor del buffer incorrecto")
+    else:
+        buffer[:]=bytearray(len(buffer))
 
-    QUÉ HAY QUE HACER
-        1. Comprobar que ``buffer`` es realmente un ``bytearray`` (si no, no se
-           puede borrar: decidid si lanzar ``TypeError``).
-        2. Poner a 0 cada uno de sus bytes, SIN cambiar su longitud ni crear un
-           objeto nuevo (reasignar la variable no borra el original).
+    
+   
 
-    POR QUÉ
-        Si un atacante consigue un volcado de memoria (core dump, fichero de
-        paginación, depurador), las claves que sigan en RAM quedarían expuestas.
-
-    PREGUNTAS DEFENSA
-        * ¿Por qué no sirve hacer ``clave = None``?
-        * ¿Por qué no se puede borrar un objeto ``bytes``?
-        * ¿Qué garantías reales da esto en Python frente a Java?
-
-    DOCUMENTACIÓN
-        Documentación de Python: tipo ``bytearray`` y asignación por slices.
-    """
-    raise NotImplementedError("memory.zeroize")

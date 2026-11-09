@@ -86,19 +86,10 @@ SESSION_MAX_SECONDS: int = 8 * 60 * 60
 #: ejemplo FALSOS (solo visuales). Ponedlo a False para la entrega final.
 PREVIEW_MODE_ENABLED: bool = True
 
-# -----------------------------------------------------------------------------
-# 2. CRIPTOGRAFÍA — TODO (alumnos): elegid, usad y justificad estos valores.
-# -----------------------------------------------------------------------------
-# Pistas de vuestra especificación técnica (no son la única opción válida):
-#   * Contraseñas: Argon2id (memoria, iteraciones, paralelismo) o PBKDF2 >= 600 000.
-#   * Sal: al menos 16 bytes generados con un CSPRNG.
-#   * Cifrado simétrico: AES-256-GCM -> clave de 32 bytes, nonce de 12 bytes.
-#   * Envoltura de clave: RSA-OAEP con módulo >= 2048 bits (objetivo: 4096).
-#   * Firma: Ed25519 (o ECDSA P-256 / RSA-PSS).
-# Preguntaos en cada uno: ¿qué ataque mitiga este valor? ¿qué coste tiene?
+#Valores de las funciones criptográficas (configurados por alumnos). 
 
-ARGON2_TIME_COST: int | None = 7  
-ARGON2_MEMORY_COST_KIB: int | None = 131072 
+ARGON2_TIME_COST: int | None = 7       #numero de iteraciones por intento
+ARGON2_MEMORY_COST_KIB: int | None = 131072 #coste de memoria (KiB)
 ARGON2_PARALLELISM: int | None = 2     # hilos (p)
 ARGON2_HASH_LENGTH: int | None = 32    # bytes de salida
 PASSWORD_SALT_BYTES: int | None = 16   # bytes de sal
