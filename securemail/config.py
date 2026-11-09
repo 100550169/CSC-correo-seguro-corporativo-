@@ -94,7 +94,7 @@ ARGON2_PARALLELISM: int | None = 2     # hilos (p)
 ARGON2_HASH_LENGTH: int | None = 32    # bytes de salida
 PASSWORD_SALT_BYTES: int | None = 16   # bytes de sal
 
-AES_KEY_BYTES: int | None = 16          # tamaño de clave AES
+AES_KEY_BYTES: int | None = 32          # tamaño de clave AES
 GCM_NONCE_BYTES: int | None = 12        # tamaño del nonce/IV
 GCM_TAG_BYTES: int | None = 16           # tamaño de la etiqueta
 

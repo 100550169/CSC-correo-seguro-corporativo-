@@ -44,9 +44,8 @@ class CryptoService:
     #: Texto que describe los algoritmos usados. Se guarda en los metadatos
     #: del paquete (y por tanto queda autenticado si usáis los metadatos como
     #: AAD) y se muestra en la UI y en el log.
-    #: TODO (alumnos): poned aquí vuestra elección real,
-    #: p. ej. "AES-256-GCM / RSA-OAEP-4096-SHA256 / Ed25519".
-    algorithm_info: str = "PENDIENTE"
+   
+    algorithm_info: str = "AES-128-GCM / RSA-OAEP-3072-SHA256 / Ed25519"
 
     # -------------------------------------------------------------------------
     # CIFRADO HÍBRIDO
