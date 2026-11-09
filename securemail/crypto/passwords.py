@@ -23,47 +23,42 @@ Quién llama a estas funciones: ``securemail/core/user_manager.py``.
 """
 
 from __future__ import annotations
+import secrets
+import base64
+from core import log_crypto
+from argon2.low_level import hash_secret_raw,Type
+from config import PASSWORD_SALT_BYTES,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH
+ARGON2_HASH_LENGTH
+
+
 
 
 def hash_password(password: str) -> str:
-    """Deriva y devuelve la cadena PHC que se guardará en la base de datos.
+    """Deriva y devuelve la cadena PHC que se guardará en la base de datos."""
+    salt=secrets.token_bytes(PASSWORD_SALT_BYTES)
+    password_bytes= password.encode("utf-8")
 
-    Args:
-        password: Contraseña en claro introducida por el usuario.
+    password_hash=hash_secret_raw(password_bytes,salt,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH,Type.ID)
+    
+    salt_b64=base64.b64encode(salt)
+    salt_d=salt_b64.decode("ascii")
 
-    Returns:
-        Cadena en formato PHC con algoritmo, versión, parámetros, sal y hash.
+    hash_b64=base64.b64encode(password_hash)
+    hash_d=hash_b64.decode("ascii")
 
-    QUÉ HAY QUE HACER
-        1. Generar una sal nueva con un CSPRNG del tamaño elegido en config.
-        2. Derivar el hash con Argon2id (o la KDF elegida) usando esa sal y los
-           parámetros de config. Para poder construir vosotros la cadena PHC y
-           hacer la comparación en tiempo constante, os conviene usar la API de
-           "bajo nivel" que devuelve los bytes crudos del hash.
-        3. Codificar sal y hash (base64 sin relleno es lo habitual en PHC) y
-           montar la cadena PHC.
-        4. Registrar en el log de auditoría la KDF y sus parámetros (NUNCA la
-           contraseña ni el hash): ``log_crypto("AUTH", ..., kdf=..., kdf_params=...)``.
+    salt_clean=salt_d.rstrip("=")
+    hash_clean=hash_d.rstrip("=")
 
-    POR QUÉ
-        * La SAL hace que dos usuarios con la misma contraseña tengan hashes
-          distintos e inutiliza las tablas precalculadas (rainbow tables).
-        * Una KDF LENTA y con mucha MEMORIA (Argon2id) encarece los ataques de
-          diccionario/fuerza bruta con GPU si roban la base de datos.
-        * El formato PHC guarda los parámetros junto al hash: permite verificar
-          y endurecer parámetros en el futuro sin romper cuentas antiguas.
+    phc = f"$argon2id$v=19$m={ARGON2_MEMORY_COST_KIB},t={ARGON2_TIME_COST},p={ARGON2_PARALLELISM}${salt_clean}${hash_clean}"
 
-    PREGUNTAS DEFENSA
-        * ¿Por qué no basta con SHA-256(contraseña + sal)?
-        * ¿Qué diferencia hay entre Argon2i, Argon2d y Argon2id?
-        * ¿La sal es secreta? ¿Dónde se guarda?
-        * ¿Qué ocurre si dos usuarios eligen la misma contraseña?
-
-    DOCUMENTACIÓN
-        argon2-cffi: sección "low_level" (``hash_secret_raw`` y ``Type``).
-        Python: módulos ``secrets`` y ``base64``.
-    """
-    raise NotImplementedError("passwords.hash_password")
+    log_crypto(
+    "AUTH",
+    "Hash de contraseña generado",
+    kdf="Argon2id",
+    kdf_params=f"m={ARGON2_MEMORY_COST_KIB},t={ARGON2_TIME_COST},p={ARGON2_PARALLELISM}",
+    salt_bytes=PASSWORD_SALT_BYTES
+    )
+    return phc
 
 
 def verify_password(password: str, stored_phc: str) -> bool:
