@@ -25,9 +25,9 @@ Quién llama a estas funciones: ``securemail/core/user_manager.py``.
 from __future__ import annotations
 import secrets
 import base64
-from core import log_crypto
+from securemail.core.audit import log_crypto
 from argon2.low_level import hash_secret_raw,Type
-from config import PASSWORD_SALT_BYTES,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH
+from securemail.config import PASSWORD_SALT_BYTES,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH
 ARGON2_HASH_LENGTH
 
 
