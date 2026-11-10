@@ -34,11 +34,13 @@ ARGON2_HASH_LENGTH
 
 
 def hash_password(password: str) -> str:
-    """Deriva y devuelve la cadena PHC que se guardará en la base de datos."""
+    """Deriva y devuelve la cadena PHC que se guardará en la base de datos.
+    PHC es una especificación sobre el formato de cadenas que son utilizadas en funciones hash.
+    No es un estándar, pero es utilizada en el algoritmo argon2."""
     salt=secrets.token_bytes(PASSWORD_SALT_BYTES)
     password_bytes= password.encode("utf-8")
 
-    password_hash=hash_secret_raw(password_bytes,salt,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH,Type.ID)
+    password_hash = hash_secret_raw(password_bytes,salt,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH,Type.ID)
     
     salt_b64=base64.b64encode(salt)
     salt_d=salt_b64.decode("ascii")
@@ -111,4 +113,31 @@ def dummy_phc() -> str:
         ``UserManager`` la usa cuando el usuario no existe: así el login tarda lo
         mismo exista o no el usuario y no se pueden enumerar cuentas.
     """
-    raise NotImplementedError("passwords.dummy_phc")
+    # Generamos la contraseña aleatoria y hacemos el hash
+    salt=secrets.token_bytes(PASSWORD_SALT_BYTES)
+
+    password_bytes = secrets.token_bytes()
+    password_hash = hash_secret_raw(password_bytes,salt,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH,Type.ID)
+    
+    salt_b64=base64.b64encode(salt)
+    salt_d=salt_b64.decode("ascii")
+
+    hash_b64=base64.b64encode(password_hash)
+    hash_d=hash_b64.decode("ascii")
+
+    salt_clean=salt_d.rstrip("=")
+    hash_clean=hash_d.rstrip("=")
+
+    phc = f"$argon2id$v=19$m={ARGON2_MEMORY_COST_KIB},t={ARGON2_TIME_COST},p={ARGON2_PARALLELISM}${salt_clean}${hash_clean}"
+    return phc
+    #raise NotImplementedError("passwords.dummy_phc")
+# Igual esto hay que cambiarlo
+# generamos el phc dummy
+# debe ser constante, así que si hay excepción la ignoramos porque significa que ya existe
+
+try:
+    DUMMY_PHC = dummy_phc()
+except:
+    raise ValueError("Error generando el PHC dummy.")
+if __name__=='__main__':
+    pass

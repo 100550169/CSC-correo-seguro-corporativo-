@@ -24,11 +24,9 @@ from __future__ import annotations
 def zeroize(buffer: bytearray) -> None:
     """Sobrescribe con ceros todo el contenido de ``buffer``."""
     #comprueba que "buffer" es del tipo bytearray.
+    # si no lo es se convierte
     if type(buffer)!= bytearray:
         raise TypeError ("Valor del buffer incorrecto")
     else:
         buffer[:]=bytearray(len(buffer))
-
     
-   
-
