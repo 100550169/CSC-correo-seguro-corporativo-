@@ -1,5 +1,5 @@
 """
-passwords.py — Almacenamiento y verificación de contraseñas.   [ZONA DEL ALUMNO]
+passwords.py — Almacenamiento y verificación de contraseñas. 
 
 Cubre el punto 1 del enunciado ("Registro y autenticación de usuarios") y el
 criterio de la rúbrica "Autenticación de usuarios" (1,5 puntos).
@@ -17,16 +17,15 @@ Requisitos que debéis cumplir (de vuestra especificación técnica):
     * Comparar en TIEMPO CONSTANTE (``hmac.compare_digest``).
 
 Los parámetros (memoria, iteraciones, tamaño de sal...) están en
-``securemail/config.py`` como TODO. Rellenadlos y usadlos desde aquí.
-
-Quién llama a estas funciones: ``securemail/core/user_manager.py``.
+``securemail/config.py``
 """
 
 from __future__ import annotations
 import secrets
 import base64
+import hmac
 from securemail.core.audit import log_crypto
-from argon2.low_level import hash_secret_raw,Type
+from argon2.low_level import hash_secret_raw,Type,HashingError
 from securemail.config import PASSWORD_SALT_BYTES,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH
 ARGON2_HASH_LENGTH
 
@@ -64,55 +63,109 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_phc: str) -> bool:
-    """Comprueba una contraseña contra la cadena PHC guardada.
+    """Comprueba una contraseña contra la cadena PHC guardada."""
 
-    Args:
-        password: Contraseña en claro que introduce el usuario al hacer login.
-        stored_phc: Cadena PHC guardada al registrarse.
+    #Divide con "$" las distintas partes de la phc y comprueba que estan las 6 partes que debe haber.
+    parts=stored_phc.split("$")
+    
+    if len(parts)!=6:
+        return False
+    #Si las partes 1 y dos no coinciden con los valores que deberian, devuelve False. 
+    if parts[1]!="argon2id":
+        return False
+    if parts[2]!="v=19":
+        return False
+    
+    #Recoge los parametros m,t y p y comprueba que no falta ninguna y que los parametros se llaman "m","t" y "p". 
+    parametros=parts[3].split(",")
 
-    Returns:
-        ``True`` si coincide, ``False`` si no.
+    if len(parametros)!=3:
+        return False
 
-    QUÉ HAY QUE HACER
-        1. Separar la cadena PHC en sus partes y validar que el algoritmo y los
-           parámetros son los esperados (¡cuidado con cadenas manipuladas!).
-        2. Decodificar la sal y el hash guardado.
-        3. Volver a derivar el hash de ``password`` con LA MISMA sal y LOS MISMOS
-           parámetros que figuran en la cadena.
-        4. Comparar el hash recién calculado con el guardado usando
-           ``hmac.compare_digest`` (nunca con ``==``).
-        5. Registrar en el log solo el RESULTADO (éxito/fallo).
+    m=parametros[0].split("=")
+    if len(m)!=2 or m[0]!="m":
+        return False
 
-    POR QUÉ
-        La comparación con ``==`` se detiene en el primer byte distinto; midiendo
-        tiempos de respuesta un atacante puede ir deduciendo el hash
-        (ataque de canal lateral por tiempo). ``compare_digest`` tarda siempre
-        lo mismo.
+    t=parametros[1].split("=")
+    if len(t)!=2 or t[0]!="t":
+            return False
+    
+    p=parametros[2].split("=")
+    if len(p)!=2 or p[0]!="p":
+            return False
+     
+    try:
+        memory_cost = int(m[1])
+        time_cost = int(t[1])
+        parallelism = int(p[1])
 
-    PREGUNTAS DEFENSA
-        * ¿Qué es un timing attack y cómo lo evita ``compare_digest``?
-        * ¿Por qué se vuelve a derivar en vez de "descifrar" el hash?
+    except ValueError:
+        print("Los valores no son válidos.")
+        return False
 
-    NOTA (ya resuelto en la carcasa)
-        Si el usuario NO existe, ``UserManager`` llama igualmente a esta función
-        con una cadena PHC ficticia (``dummy_phc``) para que el tiempo de
-        respuesta no revele qué usuarios existen.
-    """
-    raise NotImplementedError("passwords.verify_password")
+    #Comprueba que los valores están dentro de sus parametros.
+    if memory_cost<8192 or memory_cost>262144:
+         return False
+
+    if time_cost<1 or time_cost>10:
+         return False
+
+    if parallelism<1 or parallelism>4:
+         return False
+
+    #Recupera el salt
+    salt_b64=parts[4]
+    padding = (-len(parts[4])) % 4
+
+    salt_b64=salt_b64.ljust(len(salt_b64)+padding,"=") 
+    
+
+
+    #Recupera el hash
+    hash_b64=parts[5]
+    padding = (-len(parts[5])) % 4
+    
+    hash_b64=hash_b64.ljust(len(hash_b64)+padding,"=") 
+        
+
+    try:
+        stored_hash=base64.b64decode(hash_b64,validate=True)
+        salt=base64.b64decode(salt_b64,validate=True)
+    except ValueError:
+         return False 
+
+    if len(salt)!= PASSWORD_SALT_BYTES: 
+         return False
+    if len(stored_hash)!= ARGON2_HASH_LENGTH: 
+             return False
+    try:
+        calculated_hash = hash_secret_raw(
+        password.encode("utf-8"),
+        salt,
+        time_cost,
+        memory_cost,
+        parallelism,
+        len(stored_hash),
+        Type.ID
+        )
+    except HashingError:
+         return False
+
+    #Compara los hashes y devuelve una variable booleana.
+    result=hmac.compare_digest(stored_hash,calculated_hash)
+    log_crypto(
+    "AUTH",
+    "Verificación de contraseña",
+    kdf="Argon2id",
+    result="OK" if result else "FALLO"
+    )
+
+    return result
 
 
 def dummy_phc() -> str:
-    """Devuelve una cadena PHC válida pero que no corresponde a nadie.
+    """Devuelve una cadena PHC válida pero que no corresponde a nadie."""
 
-    QUÉ HAY QUE HACER
-        Generar (una vez, p. ej. calculándola la primera vez y guardándola en
-        una variable del módulo) una cadena PHC con los MISMOS parámetros que
-        las reales, a partir de una contraseña aleatoria que nadie conoce.
-
-    POR QUÉ
-        ``UserManager`` la usa cuando el usuario no existe: así el login tarda lo
-        mismo exista o no el usuario y no se pueden enumerar cuentas.
-    """
     # Generamos la contraseña aleatoria y hacemos el hash
     salt=secrets.token_bytes(PASSWORD_SALT_BYTES)
 
