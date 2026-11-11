@@ -32,38 +32,37 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography import serialization
 
 
-# =============================================================================
-# 1. Generación de pares de claves
-# =============================================================================
 def generate_encryption_keypair() -> tuple[bytes, bytes]:
-    """Genera el par de claves para CIFRADO (envoltura de la clave de sesión).
+    """Genera el par de claves para CIFRADO (envoltura de la clave de sesión)."""
 
-    Returns:
-        ``(private_pem, public_pem)``: privada en PEM PKCS#8 SIN cifrar (la
-        protegerá después ``protect_private_key``) y pública en PEM
-        SubjectPublicKeyInfo.
+    #Se crean las claves y se serializan.
+    private_key = rsa.generate_private_key(65537, 4096)
+    public_key= private_key.public_key()
 
-    QUÉ HAY QUE HACER
-        1. Generar un par RSA con el tamaño y exponente público de config
-           (vuestra especificación: mínimo 2048 bits, objetivo 4096).
-        2. Serializar la privada (PKCS#8) y la pública (SubjectPublicKeyInfo) a PEM.
-        3. Registrar en el log el algoritmo y el tamaño en bits (no la clave).
+    private_pem= private_key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption())
+    public_pem=public_key.public_bytes(serialization.Encoding.PEM,
+                                       serialization.PublicFormat.SubjectPublicKeyInfo)    
 
-    POR QUÉ
-        El tamaño del módulo determina la seguridad: 2048 bits ≈ 112 bits de
-        seguridad; 3072 ≈ 128; 4096 algo más, a costa de más tiempo.
+    log_crypto(
+        "CLAVES",
+        "Par de claves RSA generado",
+        algorithm="RSA",
+        key_bits=3072
+        )
 
-    PREGUNTAS DEFENSA
-        * ¿Por qué 65537 como exponente público?
-        * ¿Cuánto tarda generar una clave de 4096 bits y por qué no importa?
+    return (private_pem,public_pem)
 
-    DOCUMENTACIÓN
-        cryptography: "Asymmetric algorithms > RSA" (generación y serialización)
-        y "Key Serialization".
-    """
-    raise NotImplementedError("keys.generate_encryption_keypair")
+
+
+
+
+
+
 
 
 def generate_signing_keypair() -> tuple[bytes, bytes]:
