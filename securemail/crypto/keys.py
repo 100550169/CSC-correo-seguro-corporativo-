@@ -37,6 +37,7 @@ from securemail.core.audit import log_crypto
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 # =============================================================================
 # 1. Generación de pares de claves
@@ -89,7 +90,7 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
         format=serialization.PublicFormat.SubjectPublicKeyInfo
 )
     # guardamos todo en el log
-    log_crypto("FIRMA",
+    log_crypto("CLAVES",
                "Claves de firma Ed25519 generadas",
                 "Algoritmo: Ed25519",
                f"Longitud de clave pública:{len(public_key.public_bytes_raw())} bytes.",
@@ -133,7 +134,24 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
         * ¿Qué pasa con las claves privadas si el usuario olvida la contraseña?
         * ¿Y si el usuario cambia la contraseña?
     """
-    raise NotImplementedError("keys.protect_private_key")
+    # recuperamos la clave privada
+    # Cargamos la clave a partir del Pem proporcionado
+    # aquí password es None, ya que el pem
+    # no está encriptado
+    # incluir la clave haría que la función tratara de descrifrarlo
+
+    key = load_pem_private_key(private_pem,password=None)
+    # encriptamos los bytes
+    private_bytes = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(password=password.encode('utf-8')))
+    # hago log de los datos
+    log_crypto("CLAVES",
+               "Clave privada protegida",
+               "Mecanismo: PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+    
+    return private_bytes
 
 
 def unprotect_private_key(protected: bytes, password: str) -> bytearray:
