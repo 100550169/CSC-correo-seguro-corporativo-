@@ -32,10 +32,15 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography import serialization
+from securemail.config import RSA_KEY_BITS
+from securemail.core.audit import log_crypto
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import serialization
 
+# =============================================================================
+# 1. Generación de pares de claves
+# =============================================================================
 def generate_encryption_keypair() -> tuple[bytes, bytes]:
     """Genera el par de claves para CIFRADO (envoltura de la clave de sesión)."""
 
@@ -57,38 +62,39 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
 
     return (private_pem,public_pem)
 
-
-
-
-
-
-
-
-
 def generate_signing_keypair() -> tuple[bytes, bytes]:
     """Genera el par de claves para FIRMA DIGITAL.
 
     Returns:
         ``(private_pem, public_pem)`` con los mismos formatos que la función anterior.
 
-    QUÉ HAY QUE HACER
-        1. Generar un par Ed25519 (o ECDSA P-256 si lo preferís; justificadlo).
-        2. Serializar ambas a PEM.
-        3. Registrar algoritmo y tamaño en el log.
-
-    POR QUÉ
-        Ed25519 es rápido, tiene claves pequeñas y es determinista: no necesita
-        un número aleatorio por firma (en ECDSA, reutilizar ese número revela
-        la clave privada — así se rompió la PlayStation 3).
-
-    PREGUNTAS DEFENSA
-        * ¿Qué ventaja tiene Ed25519 frente a ECDSA en cuanto a aleatoriedad?
-        * ¿Qué nivel de seguridad ofrece Ed25519?
-
-    DOCUMENTACIÓN
-        cryptography: "Asymmetric algorithms > Ed25519 signing".
     """
-    raise NotImplementedError("keys.generate_signing_keypair")
+    # elijo Ed25519 en vez de P-256 porque
+    # la seguridad de ambas es muy similar
+    # (no se conocen ataques usando computadores cla´sicos contra ninguna de las dos)
+    # sin embargo Ed25519 es más rápida
+    # generamos claves
+    private_key = Ed25519PrivateKey.generate()
+
+    public_key = private_key.public_key()
+    # generamos los PEMs de las claves
+    # con los formatos especificados
+    private_bytes = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption())
+
+    public_bytes = public_key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+)
+    # guardamos todo en el log
+    log_crypto("FIRMA",
+               "Claves de firma Ed25519 generadas",
+                "Algoritmo: Ed25519",
+               f"Longitud de clave pública:{len(public_key.public_bytes_raw())} bytes.",
+               f"Longitud de clave privada:{len(private_key.private_bytes_raw())} bytes.")
+    return private_bytes, public_bytes
 
 
 # =============================================================================
