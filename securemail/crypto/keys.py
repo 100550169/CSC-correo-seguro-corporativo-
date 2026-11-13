@@ -34,11 +34,15 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 from __future__ import annotations
 from securemail.config import RSA_KEY_BITS, RSA_PUBLIC_EXPONENT
 from securemail.core.audit import log_crypto
+from exceptions import *
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from cryptography.hazmat.primitives.serialization import load_pem_private_key,load_pem_public_key
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import load_der_public_key
+from cryptography.hazmat.primitives import hashes
 
 # =============================================================================
 # 1. Generación de pares de claves
@@ -95,8 +99,9 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
     # (log_crypto solo admite campos con nombre de ALLOWED_FIELDS)
     log_crypto("CLAVES",
                "Claves de firma Ed25519 generadas",
-               algorithm="Ed25519",
-               key_bits=len(public_key.public_bytes_raw()) * 8)
+                algorithm="Ed25519",
+                key_bits=128)
+
     return private_bytes, public_bytes
 
 
@@ -143,8 +148,9 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
     # incluir la clave haría que la función tratara de descrifrarlo
 
     key = load_pem_private_key(private_pem,password=None)
-    # encriptamos los bytes
-    private_bytes = key.private_bytes(
+    # generamos el Pem a partir de la clave, encriptado con la contraseña
+
+    protected_pem = key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.BestAvailableEncryption(password=password.encode('utf-8')))
@@ -154,11 +160,8 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
     # PBES2 = PBKDF2-HMAC-SHA256 (2048 iteraciones) + AES-256-CBC, no scrypt
     log_crypto("CLAVES",
                "Clave privada protegida",
-               algorithm="PKCS#8 PBES2 / AES-256-CBC",
-               kdf="PBKDF2-HMAC-SHA256",
-               kdf_params="iteraciones=2048")
-    
-    return private_bytes
+                algorithm="PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+    return protected_pem
 
 
 def unprotect_private_key(protected: bytes, password: str) -> bytearray:
@@ -180,13 +183,30 @@ def unprotect_private_key(protected: bytes, password: str) -> bytearray:
         (tag GCM o descifrado PKCS#8) falla, lanzad ``KeyProtectionError``
         sin dar más detalles.
     """
-    raise NotImplementedError("keys.unprotect_private_key")
+    # el flujo el siguiente es:
+    # primero se obtiene la clave a partir del pem, desencriptada
+    # con la contraseña
+    # si hubiese value error lanzas excepción personalizada
+
+    try: 
+        key = load_pem_private_key(protected,password=password.encode('utf-8'))
+    except (ValueError,TypeError):
+        raise KeyProtectionError("error de descifrado.")
+    
+    unprotected_pem = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption())
+    log_crypto("CLAVES",
+               "Clave descifrada correctamente.")
+    return bytearray(unprotected_pem)
+
 
 
 # =============================================================================
 # 3. Utilidades sobre claves públicas (directorio de empleados)
 # =============================================================================
-def public_key_fingerprint(public_pem: bytes) -> str:
+def public_key_print(public_pem: bytes) -> str:
     """Huella (fingerprint) de una clave pública, para mostrarla en la UI.
 
     Returns:
@@ -206,8 +226,25 @@ def public_key_fingerprint(public_pem: bytes) -> str:
         * ¿Qué ataque permite un directorio de claves no autenticado?
         * ¿Qué aportarían certificados X.509 y una PKI (lo menciona el enunciado)?
     """
-    raise NotImplementedError("keys.public_key_fingerprint")
+    # Obtenemos la clave pública del PEM
+    public_key = load_pem_public_key(public_pem)
+    # Obtenemos los bytes del objeto de la clave en formato DEr
+    public_der = public_key.public_bytes(serialization.Encoding.DER,
+    # Creamos instancia de hash y calculamos hash de
+    # los bytes en formato DER
+                                       serialization.PublicFormat.SubjectPublicKeyInfo)    
 
+    digest = hashes.Hash(hashes.SHA256())
+    digest.update(public_der)
+    # finalmente obtenemos los bytes
+    hash_bytes = digest.finalize()
+    # formateamos bytes (dos caracteres==1 byte separado por :)
+    hash_bytes_2 = hash_bytes.hex(":",-1).upper()
+
+    log_crypto("HASHES",
+               hash_bytes_2,
+               algorithm="SHA-256")
+    return hash_bytes_2
 
 def validate_public_key_pem(public_pem: bytes) -> str:
     """Valida un PEM de clave pública importado por el usuario.
