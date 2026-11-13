@@ -35,7 +35,52 @@ la pantalla roja de alerta.
 
 from __future__ import annotations
 
+import time
+import secrets
 from securemail.core.models import EncryptedPackage
+from securemail.config import AES_KEY_BYTES,GCM_NONCE_BYTES,GCM_TAG_BYTES,MAX_BODY_BYTES
+from securemail.crypto.memory import zeroize
+from securemail.core.audit import log_crypto
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.asymmetric import padding,rsa
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature, InvalidTag, UnsupportedAlgorithm
+from securemail.crypto.exceptions import (
+    IntegrityError,
+    MalformedPackageError,
+    SignatureError,
+)
+
+
+# Etiqueta fija delante de los datos firmados ("separación de dominio"):
+# una firma de esta aplicación no puede reutilizarse como firma válida de
+# otro protocolo que firme bytes con la misma clave, y viceversa.
+SIGNATURE_CONTEXT = b"SECUREMAIL-FIRMA-v1"
+
+
+def _signed_payload(message: str, associated_data: bytes) -> bytes:
+    """Construye los bytes EXACTOS que se firman (y que se verifican).
+
+    Formato (no ambiguo):
+        SIGNATURE_CONTEXT
+        || longitud(AAD) en 8 bytes big-endian || AAD
+        || longitud(cuerpo) en 8 bytes big-endian || cuerpo en UTF-8
+
+    Por qué la longitud delante de cada parte: sin ella, "AAD=ab, cuerpo=c"
+    y "AAD=a, cuerpo=bc" darían los mismos bytes y la misma firma, y un
+    atacante podría mover bytes de los metadatos al cuerpo sin invalidarla.
+
+    IMPORTANTE: ``sign_message`` debe firmar EXACTAMENTE lo que devuelve esta
+    función; si firma otra cosa, ninguna firma se verificará.
+    """
+    body = message.encode("utf-8")
+    return (
+        SIGNATURE_CONTEXT
+        + len(associated_data).to_bytes(8, "big") + associated_data
+        + len(body).to_bytes(8, "big") + body
+    )
 
 
 class CryptoService:
@@ -56,56 +101,60 @@ class CryptoService:
         recipient_public_pem: bytes,
         associated_data: bytes,
     ) -> dict[str, bytes]:
-        """Cifra el cuerpo de un correo para un destinatario concreto.
+        """Cifra el cuerpo de un correo para un destinatario concreto."""
+        start_time = time.perf_counter()
+        #Se generan session key y iv.
+        session_key=bytearray(secrets.token_bytes(AES_KEY_BYTES))
+        iv=secrets.token_bytes(GCM_NONCE_BYTES)
+        
+        
+        #se comprueba la clave del destinatario ANTES de cifrar nada:
+        #debe ser RSA (la de cifrado, no la de firma) y de al menos 2048 bits
+        recipient_public_key = serialization.load_pem_public_key(recipient_public_pem)
+        if not isinstance(recipient_public_key, rsa.RSAPublicKey):
+            raise ValueError("La clave pública del destinatario no es RSA")
+        if recipient_public_key.key_size <2048:
+            raise ValueError("La clave RSA es demasiado pequeña")
 
-        Args:
-            message: Cuerpo del correo en claro.
-            recipient_public_pem: Clave pública de CIFRADO del destinatario (PEM).
-            associated_data: Metadatos canónicos a autenticar (no se cifran).
+        try:
+            #AESGCM acepta el bytearray directamente (no hace falta copiarlo)
+            aesgcm=AESGCM(session_key)
+            encrypted_data=aesgcm.encrypt(iv,message.encode("utf-8"),associated_data)
+            #la librería devuelve ciphertext || tag: separamos el tag del final
+            aead_tag=encrypted_data[-GCM_TAG_BYTES:]
+            ciphertext = encrypted_data[:-GCM_TAG_BYTES]
 
-        Returns:
-            Diccionario con EXACTAMENTE estas claves (todas ``bytes``):
-            ``ciphertext``, ``encrypted_session_key``, ``iv``, ``aead_tag``.
+            #padding
+            mgf=padding.MGF1(hashes.SHA256())
+            oaep=padding.OAEP(mgf,hashes.SHA256(),None)
+            #RSA exige bytes (no bytearray): esta copia inmutable no se puede
+            #borrar con zeroize (limitación de "mejor esfuerzo" de Python)
+            encrypted_session_key=recipient_public_key.encrypt(bytes(session_key),oaep)
+        finally:
+            #Llamada a zeroize
+            zeroize(session_key)
+        elapsed_ms = (time.perf_counter() - start_time) * 1000
 
-        QUÉ HAY QUE HACER
-            1. Generar una clave simétrica NUEVA de 256 bits con un CSPRNG.
-               (Nueva para CADA mensaje: es una clave de sesión efímera.)
-            2. Generar un nonce/IV NUEVO de 96 bits con un CSPRNG.
-            3. Cifrar ``message`` (codificado en UTF-8) con AES-256-GCM, usando
-               ``associated_data`` como AAD. Ojo: la librería devuelve el
-               ciphertext con el tag de 16 bytes PEGADO al final; separadlo si
-               queréis guardarlo en ``aead_tag`` (es lo que espera el paquete).
-            4. Cifrar ("envolver") la clave simétrica con la clave pública del
-               destinatario usando RSA-OAEP con MGF1(SHA-256) y SHA-256.
-            5. Borrar la clave simétrica de memoria en cuanto ya no haga falta.
-            6. Registrar en el log: algoritmo, tamaño de clave, IV en hex, tag
-               (truncado) y tiempo empleado. NUNCA la clave ni el texto claro.
+        #log (el tamaño se calcula desde config para que nunca mienta)
+        log_crypto(
+            "CIFRADO",
+            f"Mensaje cifrado con AES-{AES_KEY_BYTES*8}-GCM y RSA-OAEP",
+            algorithm=f"AES-{AES_KEY_BYTES*8}-GCM / RSA-OAEP-SHA256",
+            key_bits=AES_KEY_BYTES*8,
+            iv_hex=iv.hex(),
+            tag_hex=aead_tag.hex()[:16],
+            elapsed_ms=f"{elapsed_ms:.1f}"
+            )
+       
+        
+        return {
+                "ciphertext": ciphertext,
+                "encrypted_session_key":encrypted_session_key,
+                "iv": iv,
+                "aead_tag": aead_tag
+                }
 
-        POR QUÉ
-            * Cifrado HÍBRIDO: RSA solo puede cifrar unos cientos de bytes y es
-              lento; AES cifra megas en milisegundos. Se usa RSA solo para la
-              clave AES.
-            * GCM es cifrado AUTENTICADO (AEAD): da confidencialidad e
-              integridad a la vez, por eso no hace falta un HMAC aparte.
-            * REUTILIZAR un nonce con la misma clave en GCM es catastrófico:
-              revela el XOR de los textos claros y permite falsificar tags.
-              Al generar clave y nonce nuevos por mensaje, la reutilización es
-              imposible en la práctica.
-            * OAEP añade aleatoriedad y relleno seguro; RSA "a pelo" o con
-              PKCS#1 v1.5 es vulnerable (ataque de Bleichenbacher).
-
-        PREGUNTAS DEFENSA
-            * ¿Por qué el nonce de GCM es de 96 bits?
-            * ¿Qué pasaría si usarais siempre el mismo nonce?
-            * ¿Es secreto el IV? ¿Por qué se puede guardar junto al ciphertext?
-            * ¿Hay Perfect Forward Secrecy si la clave RSA del destinatario es
-              fija? (Pista: ¿qué pasa con los correos antiguos si roban esa clave?)
-
-        DOCUMENTACIÓN
-            cryptography: "Authenticated encryption > AESGCM",
-            "Asymmetric algorithms > RSA > Encryption (OAEP)", módulo ``secrets``.
-        """
-        raise NotImplementedError("CryptoService.encrypt_hybrid_message")
+        
 
     def decrypt_hybrid_message(
         self,
@@ -113,51 +162,82 @@ class CryptoService:
         recipient_private_pem: bytes | bytearray,
         associated_data: bytes,
     ) -> str:
-        """Descifra un correo aplicando el Cryptographic Doom Principle.
+        """Descifra un correo aplicando el Cryptographic Doom Principle."""
+        start_time = time.perf_counter()
 
-        Args:
-            package: Paquete recibido (ya parseado desde JSON por la carcasa).
-            recipient_private_pem: Clave privada de CIFRADO del destinatario (PEM).
-            associated_data: Los mismos metadatos canónicos usados al cifrar.
+        #mensaje de error ÚNICO para cualquier fallo criptográfico: si cada
+        #fallo diera un mensaje distinto, el atacante tendría un "oráculo"
+        integrity_failure = "No se pudo verificar la integridad del mensaje."
 
-        Returns:
-            Cuerpo del correo en claro.
+        #Clave privada de cifrado del destinatario (RSA). Si no se puede usar
+        #se falla de forma segura, sin detalles
+        try:
+            recipient_private_key = serialization.load_pem_private_key(
+                                                                         recipient_private_pem,
+                                                                         password=None
+                                                                       )
+        except (ValueError, TypeError, UnsupportedAlgorithm):
+            raise IntegrityError(integrity_failure) from None
+        if not isinstance(recipient_private_key, rsa.RSAPrivateKey):
+            raise IntegrityError(integrity_failure)
+        expected_length=recipient_private_key.key_size//8
 
-        Raises:
-            MalformedPackageError: longitudes o campos imposibles.
-            IntegrityError: el tag AEAD no es válido (mensaje alterado) o la
-                clave de sesión no se pudo desenvolver.
+        #Validar Longitudes del mensaje ANTES de cualquier operación criptográfica.
+        #Errores de malformacion
+        if len(package.iv)!=GCM_NONCE_BYTES:
+            raise MalformedPackageError("El IV no tiene el tamaño esperado.")
+        if len(package.aead_tag)!=GCM_TAG_BYTES:
+            raise MalformedPackageError("La etiqueta AEAD no tiene el tamaño esperado.")
+        if len(package.encrypted_session_key)!=expected_length:
+            raise MalformedPackageError("La clave de sesión envuelta no tiene el tamaño del módulo RSA.")
+        if len(package.ciphertext)>MAX_BODY_BYTES:
+            raise MalformedPackageError("El texto cifrado supera el tamaño máximo.")
 
-        QUÉ HAY QUE HACER
-            1. Validar la ESTRUCTURA antes de nada: que el IV mida lo que debe,
-               que el tag mida 16 bytes, que la clave envuelta tenga el tamaño
-               del módulo RSA, que el ciphertext no supere el máximo...
-               Si algo no cuadra -> ``MalformedPackageError``.
-            2. Desenvolver la clave de sesión con RSA-OAEP y la clave privada.
-               Si falla -> ``IntegrityError`` (sin detallar por qué: dar
-               mensajes distintos para cada fallo crea un "oráculo").
-            3. Descifrar con AES-256-GCM pasando IV, AAD y ciphertext+tag.
-               La librería VERIFICA EL TAG ANTES de devolver ningún texto claro;
-               si no coincide lanza ``InvalidTag`` -> convertidlo en
-               ``IntegrityError``. NUNCA uséis un resultado parcial.
-            4. Borrar la clave de sesión de memoria.
-            5. Registrar en el log: IV, tag (truncado), resultado OK/FALLO.
+        #Desenvolver la clave de sesión con RSA-OAEP (mismo padding que al cifrar)
+        mgf=padding.MGF1(hashes.SHA256())
+        oaep=padding.OAEP(mgf,hashes.SHA256(),None)
+        try:
+            #bytearray para poder borrarla después con zeroize
+            session_key=bytearray(recipient_private_key.decrypt(package.encrypted_session_key,oaep))
+        except ValueError:
+            log_crypto("DESCIFRADO", "Descifrado rechazado", msg_id=package.msg_id,
+                       algorithm="RSA-OAEP-SHA256", result="FALLO")
+            raise IntegrityError(integrity_failure) from None
 
-        POR QUÉ (Cryptographic Doom Principle, Moxie Marlinspike)
-            "Si tienes que realizar CUALQUIER operación criptográfica antes de
-            verificar el MAC de un mensaje recibido, de algún modo llevará
-            inevitablemente a la perdición". Procesar datos no autenticados es
-            lo que permite ataques como el padding oracle.
+        #AES-GCM: la librería verifica el TAG ANTES de devolver texto claro
+        #(Cryptographic Doom Principle). Si no coincide lanza InvalidTag y no
+        #se obtiene NINGÚN resultado parcial
+        try:
+            if len(session_key)!=AES_KEY_BYTES:
+                raise IntegrityError(integrity_failure)
+            aesgcm=AESGCM(session_key)
+            plaintext=aesgcm.decrypt(package.iv,package.ciphertext+package.aead_tag,associated_data)
+        except InvalidTag:
+            log_crypto("DESCIFRADO", "Descifrado rechazado", msg_id=package.msg_id,
+                       algorithm=f"AES-{AES_KEY_BYTES*8}-GCM", iv_hex=package.iv.hex(),
+                       tag_hex=package.aead_tag.hex()[:16], result="FALLO",
+                       reason="etiqueta AEAD no válida (mensaje o metadatos alterados)")
+            raise IntegrityError(integrity_failure) from None
+        finally:
+            #Llamada a zeroize: se borra la clave de sesión pase lo que pase
+            zeroize(session_key)
 
-        PREGUNTAS DEFENSA
-            * ¿Qué ocurre si alguien cambia un solo bit del ciphertext? ¿Y del
-              asunto (que no está cifrado)?
-            * ¿Qué es un padding oracle y por qué GCM no lo sufre?
-            * Aquí se usa la clave privada RSA antes de saber si el paquete es
-              auténtico. ¿Cómo se podría evitar? (Ver GUIA_IMPLEMENTACION.md,
-              "Mejora: firma externa".)
-        """
-        raise NotImplementedError("CryptoService.decrypt_hybrid_message")
+        #el texto ya está autenticado; si no es UTF-8 el paquete es inválido
+        try:
+            message=plaintext.decode("utf-8")
+        except UnicodeDecodeError:
+            raise MalformedPackageError("El cuerpo descifrado no es texto UTF-8.") from None
+
+        elapsed_ms=(time.perf_counter()-start_time)*1000
+        #log
+        log_crypto("DESCIFRADO", "Mensaje descifrado: etiqueta AEAD válida",
+                   msg_id=package.msg_id,
+                   algorithm=f"AES-{AES_KEY_BYTES*8}-GCM / RSA-OAEP-SHA256",
+                   iv_hex=package.iv.hex(),
+                   tag_hex=package.aead_tag.hex()[:16],
+                   result="OK",
+                   elapsed_ms=f"{elapsed_ms:.1f}")
+        return message
 
     # -------------------------------------------------------------------------
     # FIRMA DIGITAL
@@ -168,40 +248,34 @@ class CryptoService:
         associated_data: bytes,
         sender_private_pem: bytes | bytearray,
     ) -> bytes:
-        """Firma digitalmente un correo con la clave privada del remitente.
+        """Firma digitalmente un correo con la clave privada del remitente."""
+        #construimos los bytes a firmar: los MISMOS que reconstruirá
+        #verify_signature (contexto + longitud y AAD + longitud y cuerpo)
+        signed_data = _signed_payload(message, associated_data)
 
-        Args:
-            message: Cuerpo del correo en claro.
-            associated_data: Metadatos canónicos (incluyen remitente y destinatario).
-            sender_private_pem: Clave privada de FIRMA del remitente (PEM).
+        #cargamos la clave privada de FIRMA del remitente (PEM PKCS#8 sin
+        #cifrar: la carcasa la tiene desbloqueada en memoria tras el login)
+        sender_private_key = serialization.load_pem_private_key(bytes(sender_private_pem), password=None)
 
-        Returns:
-            Bytes de la firma.
+        #solo firmamos con Ed25519: si nos pasan otra clave (p. ej. la RSA de
+        #cifrado por error) se para aquí en vez de firmar con un algoritmo
+        #distinto del anunciado en algorithm_info (separación de usos)
+        if not isinstance(sender_private_key, Ed25519PrivateKey):
+            raise ValueError("La clave privada de firma no es Ed25519.")
 
-        QUÉ HAY QUE HACER
-            1. Decidir QUÉ se firma exactamente. Recomendación: una
-               concatenación NO AMBIGUA de los metadatos y del cuerpo (por
-               ejemplo, con la longitud de cada parte delante), para que nadie
-               pueda "mover" bytes de una parte a otra sin invalidar la firma.
-            2. Cargar la clave privada y firmar. Ed25519 aplica internamente
-               SHA-512; si usáis ECDSA o RSA-PSS debéis indicar SHA-256.
-            3. Registrar en el log algoritmo y firma truncada en hex.
+        #firmamos. Ed25519 es determinista (no necesita un número aleatorio
+        #por firma) y aplica SHA-512 internamente: no se indica ningún hash
+        signature = sender_private_key.sign(signed_data)
 
-        POR QUÉ
-            La firma da NO REPUDIO: solo el poseedor de la clave privada pudo
-            generarla, así que el remitente no puede negar la autoría. El tag
-            GCM NO da no repudio, porque la clave AES la conocen los dos extremos.
-            Firmar también los metadatos (que incluyen al DESTINATARIO) impide
-            que alguien reenvíe un correo firmado a otra persona haciéndolo
-            pasar como dirigido a ella (reenvío subrepticio).
+        #log: algoritmo y firma truncada (la firma es pública); nunca la clave
+        log_crypto("FIRMA",
+                   "Mensaje firmado",
+                   algorithm="Ed25519",
+                   signature_hex=signature.hex()[:16],
+                   size_bytes=len(signed_data))
+        return signature
 
-        PREGUNTAS DEFENSA
-            * ¿Qué diferencia hay entre un MAC y una firma digital?
-            * Se firma el texto claro y la firma viaja sin cifrar: ¿podría un
-              atacante usar la firma para confirmar si el cuerpo es un texto
-              que él sospecha? ¿Cómo lo evitaríais?
-        """
-        raise NotImplementedError("CryptoService.sign_message")
+
 
     def verify_signature(
         self,
@@ -210,29 +284,43 @@ class CryptoService:
         signature: bytes,
         sender_public_pem: bytes,
     ) -> bool:
-        """Verifica la firma de un correo con la clave pública del remitente.
+        """Verifica la firma de un correo con la clave pública del remitente."""
+        #reconstruimos los mismos bytes que se firmaron en sign_message
+        signed_data = _signed_payload(message, associated_data)
 
-        Returns:
-            ``True`` si la firma es válida; ``False`` si no lo es.
-            (La carcasa convierte ``False`` en ``SignatureError`` y bloquea el
-            mensaje. También podéis lanzar ``SignatureError`` directamente.)
+        #cargamos la clave pública de FIRMA del remitente.
+        #Si el PEM está corrupto o no es una clave, se rechaza (no se sigue).
+        try:
+            sender_public_key = serialization.load_pem_public_key(sender_public_pem)
+        except (ValueError, UnsupportedAlgorithm):
+            log_crypto("FIRMA", "Firma rechazada", algorithm="Ed25519",
+                       result="FALLO", reason="clave pública del remitente no válida")
+            return False
 
-        QUÉ HAY QUE HACER
-            1. Reconstruir EXACTAMENTE los mismos bytes que se firmaron en
-               ``sign_message``.
-            2. Cargar la clave pública y verificar. La librería LANZA
-               ``InvalidSignature`` si no es válida (no devuelve False):
-               capturadla.
-            3. Registrar en el log el resultado (válida/inválida) y el algoritmo.
+        #solo aceptamos Ed25519: una clave de otro tipo (p. ej. la RSA de
+        #cifrado) no debe servir para verificar firmas (separación de usos)
+        if not isinstance(sender_public_key, Ed25519PublicKey):
+            log_crypto("FIRMA", "Firma rechazada", algorithm="Ed25519",
+                       result="FALLO", reason="la clave del remitente no es Ed25519")
+            return False
 
-        POR QUÉ
-            Si la verificación falla el mensaje debe RECHAZARSE (el enunciado:
-            "rechazar firmas modificadas o inválidas"). Un error típico es
-            capturar la excepción y seguir como si nada.
+        #verificamos. La librería NO devuelve False: lanza InvalidSignature
+        #si la firma no corresponde a esos bytes y esa clave (también si la
+        #firma tiene una longitud incorrecta). La capturamos y RECHAZAMOS.
+        try:
+            sender_public_key.verify(signature, signed_data)
+        except InvalidSignature:
+            log_crypto("FIRMA", "Firma rechazada", 
+                       algorithm="Ed25519",
+                       signature_hex=signature.hex()[:16],
+                       result="FALLO",
+                       reason="firma inválida o mensaje/metadatos alterados")
+            return False
 
-        PREGUNTAS DEFENSA
-            * Muestra una prueba en la que una firma alterada sea rechazada
-              (lo pide literalmente la memoria).
-            * ¿Cómo sabes que la clave pública es de verdad del remitente?
-        """
-        raise NotImplementedError("CryptoService.verify_signature")
+        #firma válida: solo aquí se devuelve True
+        log_crypto("FIRMA", 
+                   "Firma verificada", 
+                   algorithm="Ed25519",
+                   signature_hex=signature.hex()[:16], 
+                   result="OK")
+        return True

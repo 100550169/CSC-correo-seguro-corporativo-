@@ -32,9 +32,10 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
-from securemail.config import RSA_KEY_BITS
+from securemail.config import RSA_KEY_BITS, RSA_PUBLIC_EXPONENT
 from securemail.core.audit import log_crypto
 
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
@@ -46,7 +47,8 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
     """Genera el par de claves para CIFRADO (envoltura de la clave de sesión)."""
 
     #Se crean las claves y se serializan.
-    private_key = rsa.generate_private_key(65537, 4096)
+    #exponente y tamaño salen de config (sin números mágicos)
+    private_key = rsa.generate_private_key(RSA_PUBLIC_EXPONENT, RSA_KEY_BITS)
     public_key= private_key.public_key()
 
     private_pem= private_key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,
@@ -58,7 +60,7 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
         "CLAVES",
         "Par de claves RSA generado",
         algorithm="RSA",
-        key_bits=3072
+        key_bits=RSA_KEY_BITS
         )
 
     return (private_pem,public_pem)
@@ -90,11 +92,11 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
         format=serialization.PublicFormat.SubjectPublicKeyInfo
 )
     # guardamos todo en el log
+    # (log_crypto solo admite campos con nombre de ALLOWED_FIELDS)
     log_crypto("CLAVES",
                "Claves de firma Ed25519 generadas",
-                "Algoritmo: Ed25519",
-               f"Longitud de clave pública:{len(public_key.public_bytes_raw())} bytes.",
-               f"Longitud de clave privada:{len(private_key.private_bytes_raw())} bytes.")
+               algorithm="Ed25519",
+               key_bits=len(public_key.public_bytes_raw()) * 8)
     return private_bytes, public_bytes
 
 
@@ -147,9 +149,14 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.BestAvailableEncryption(password=password.encode('utf-8')))
     # hago log de los datos
+    # (log_crypto solo admite campos con nombre de ALLOWED_FIELDS).
+    # Comprobado con cryptography 50: BestAvailableEncryption en PKCS#8 usa
+    # PBES2 = PBKDF2-HMAC-SHA256 (2048 iteraciones) + AES-256-CBC, no scrypt
     log_crypto("CLAVES",
                "Clave privada protegida",
-               "Mecanismo: PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+               algorithm="PKCS#8 PBES2 / AES-256-CBC",
+               kdf="PBKDF2-HMAC-SHA256",
+               kdf_params="iteraciones=2048")
     
     return private_bytes
 
