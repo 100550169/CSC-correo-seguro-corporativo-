@@ -34,7 +34,7 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 from __future__ import annotations
 from securemail.config import RSA_KEY_BITS, RSA_PUBLIC_EXPONENT
 from securemail.core.audit import log_crypto
-from exceptions import *
+from securemail.crypto.exceptions import KeyProtectionError
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -160,7 +160,9 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
     # PBES2 = PBKDF2-HMAC-SHA256 (2048 iteraciones) + AES-256-CBC, no scrypt
     log_crypto("CLAVES",
                "Clave privada protegida",
-                algorithm="PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+                algorithm="PKCS#8 PBES2 / AES-256-CBC",
+                kdf="PBKDF2-HMAC-SHA256",
+                kdf_params="iteraciones=2048")
     return protected_pem
 
 
@@ -206,7 +208,7 @@ def unprotect_private_key(protected: bytes, password: str) -> bytearray:
 # =============================================================================
 # 3. Utilidades sobre claves públicas (directorio de empleados)
 # =============================================================================
-def public_key_print(public_pem: bytes) -> str:
+def public_key_fingerprint(public_pem: bytes) -> str:
     """Huella (fingerprint) de una clave pública, para mostrarla en la UI.
 
     Returns:

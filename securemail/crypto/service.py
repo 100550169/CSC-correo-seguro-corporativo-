@@ -38,7 +38,7 @@ from __future__ import annotations
 import time
 import secrets
 from securemail.core.models import EncryptedPackage
-from securemail.config import AES_KEY_BYTES,GCM_NONCE_BYTES,GCM_TAG_BYTES,MAX_BODY_BYTES
+from securemail.config import AES_KEY_BYTES,GCM_NONCE_BYTES,GCM_TAG_BYTES,MAX_BODY_BYTES,RSA_KEY_BITS
 from securemail.crypto.memory import zeroize
 from securemail.core.audit import log_crypto
 from cryptography.hazmat.primitives import serialization
@@ -90,7 +90,9 @@ class CryptoService:
     #: del paquete (y por tanto queda autenticado si usáis los metadatos como
     #: AAD) y se muestra en la UI y en el log.
    
-    algorithm_info: str = "AES-128-GCM / RSA-OAEP-3072-SHA256 / Ed25519"
+    #Se construye desde config para que nunca quede desfasado respecto a los
+    #parámetros reales (antes decía AES-128 con AES_KEY_BYTES = 32)
+    algorithm_info: str = f"AES-{AES_KEY_BYTES*8}-GCM / RSA-OAEP-{RSA_KEY_BITS}-SHA256 / Ed25519"
 
     # -------------------------------------------------------------------------
     # CIFRADO HÍBRIDO
