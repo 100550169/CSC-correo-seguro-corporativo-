@@ -1,31 +1,51 @@
-{# Redactor seguro. Muestra la huella de la clave pública de cada
-   destinatario para que pueda compararse por otro canal antes de enviar. #}
+{# Redactor seguro, con la forma de un correo: cabeceras en filas y cuerpo
+   amplio. data-fingerprint: ui.js muestra la huella del destinatario elegido
+   bajo el selector, para compararla por otro canal antes de enviar. #}
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Redactar{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Redactor seguro</h1></div>
-<form method="post" class="card compose" autocomplete="off">
+<div class="page-head">
+  <div>
+    <h1>Redactor seguro</h1>
+    <p>Se cifra para el destinatario y se firma con tu clave privada.</p>
+  </div>
+</div>
+<form method="post" class="compose" autocomplete="off" data-busy="Firmando y cifrando…">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  <label for="recipient">Para (clave pública del destinatario)</label>
-  <select id="recipient" name="recipient" required>
-    <option value="">— Selecciona un empleado —</option>
-    {% for r in recipients %}
-      <option value="{{ r }}" {% if form.recipient == r %}selected{% endif %}>
-        {{ r }} · huella {{ fingerprints.get(r) or 'pendiente de implementar' }}
-      </option>
-    {% endfor %}
-  </select>
-  {% if not recipients %}<p class="small muted">No hay otros empleados registrados todavía.</p>{% endif %}
+  <div class="compose-row">
+    <label for="recipient">Para</label>
+    <select id="recipient" name="recipient" required>
+      <option value="">Selecciona un empleado</option>
+      {% for r in recipients %}
+        <option value="{{ r }}" data-fingerprint="{{ fingerprints.get(r) or '' }}" {% if form.recipient == r %}selected{% endif %}>{{ r }}</option>
+      {% endfor %}
+    </select>
+    {% if recipients %}
+      <p class="field-hint" id="fingerprint-hint"><span>Al elegir destinatario verás la huella SHA-256 de su clave pública.</span></p>
+    {% else %}
+      <p class="field-hint">No hay otros empleados registrados todavía.</p>
+    {% endif %}
+  </div>
 
-  <label for="subject">Asunto <span class="muted small">(metadato no cifrado, autenticado si lo usáis como AAD)</span></label>
-  <input id="subject" name="subject" value="{{ form.subject }}" required maxlength="200">
+  <div class="compose-row">
+    <label for="subject">Asunto</label>
+    <input id="subject" name="subject" value="{{ form.subject }}" required maxlength="200">
+    <p class="field-hint">No se cifra, pero queda autenticado con los demás metadatos.</p>
+  </div>
 
-  <label for="body">Mensaje</label>
-  <textarea id="body" name="body" rows="12" required>{{ form.body }}</textarea>
+  <div class="compose-body">
+    <div class="field-row">
+      <label for="body" class="visually-hidden">Mensaje</label>
+      <span></span>
+      <span class="counter" id="body-counter" aria-live="polite"></span>
+    </div>
+    <textarea id="body" name="body" rows="12" required placeholder="Escribe el mensaje">{{ form.body }}</textarea>
+  </div>
 
   <div class="compose-foot">
-    <p class="small muted">Se generará una clave AES-256 y un nonce de 96 bits nuevos para este correo, se firmará con tu clave privada y la clave de sesión se cifrará con la clave pública del destinatario.</p>
+    <p>Clave AES-256 y nonce de 96 bits nuevos, firma Ed25519, clave de sesión con RSA-OAEP.</p>
     <button type="submit" class="btn btn-primary">Cifrar, Firmar y Enviar</button>
   </div>
 </form>

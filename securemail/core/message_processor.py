@@ -224,7 +224,7 @@ class MessageProcessor:
             return SecurityStatus(
                 state="ok",
                 integrity_label="VERIFICADA",
-                signature_label="VÁLIDA — Remitente confirmado",
+                signature_label="VÁLIDA. Remitente confirmado",
                 body=body,
                 details={"Algoritmos": package.algorithm_info},
             )
@@ -242,7 +242,7 @@ class MessageProcessor:
                                integrity="FALLO", signature="NO EVALUADA")
         except SignatureError as exc:
             return self._alert("Firma Digital Inválida", exc, msg_id,
-                               integrity="—", signature="INVÁLIDA")
+                               integrity="NO EVALUADA", signature="INVÁLIDA")
 
     @staticmethod
     def _alert(title: str, exc: Exception, msg_id: str, integrity: str, signature: str) -> SecurityStatus:

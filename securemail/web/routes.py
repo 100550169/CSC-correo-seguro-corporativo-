@@ -495,8 +495,8 @@ _PREVIEW_MESSAGES: list[dict[str, Any]] = [
                                   "Reporte Financiero Q3 (EJEMPLO)", "2026-10-30T10:14:02+00:00"),
         "status": SecurityStatus(
             state="ok",
-            integrity_label="VERIFICADA — AES-256-GCM",
-            signature_label="VÁLIDA — Ed25519 / Remitente confirmado",
+            integrity_label="VERIFICADA (AES-256-GCM)",
+            signature_label="VÁLIDA (Ed25519). Remitente confirmado",
             body="[MAQUETA] Así se verá un correo descifrado cuando la etiqueta AEAD "
                  "y la firma digital sean correctas.",
             details={"Algoritmos": "AES-256-GCM / RSA-OAEP-4096 / Ed25519 (ejemplo)"},

@@ -1,48 +1,53 @@
-{# Visor de mensajes con tarjeta de ESTADO DE SEGURIDAD.
+{# Visor de mensajes con el SELLO de estado de seguridad.
    status.state:
-     "ok"      -> insignia verde, se muestra el cuerpo descifrado.
-     "alert"   -> insignia roja, pantalla de BLOQUEO, el cuerpo NO se muestra.
-     "pending" -> insignia gris, falta implementar alguna función. #}
+     "ok"      -> sello verde VERIFICADO, se muestra el cuerpo descifrado.
+     "alert"   -> sello rojo RECHAZADO, pantalla de BLOQUEO, sin cuerpo.
+     "pending" -> sello ámbar PENDIENTE, falta implementar alguna función. #}
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ summary.subject }}{% endblock %}
 {% block content %}
-<article class="card viewer">
-  <dl class="headers">
-    <dt>De</dt><dd>{{ summary.sender }}</dd>
-    <dt>Para</dt><dd>{{ summary.recipient }}</dd>
-    <dt>Asunto</dt><dd>{{ summary.subject }}</dd>
-    <dt>Fecha</dt><dd>{{ summary.timestamp[:19].replace('T', ' ') }} UTC</dd>
-  </dl>
-
-  <section class="security security-{{ status.state }}">
-    <h2>Estado de seguridad</h2>
-    {% if status.state == 'ok' %}
-      <p class="badge badge-ok">&#10004; Mensaje íntegro y firma verificada</p>
-    {% elif status.state == 'alert' %}
-      <p class="badge badge-alert">&#9888; Fallo de seguridad: mensaje alterado o firma inválida</p>
-    {% else %}
-      <p class="badge badge-pending">&#8987; Verificación pendiente de implementar</p>
-    {% endif %}
-    <dl class="security-grid">
-      <dt>Integridad AEAD</dt><dd>[ {{ status.integrity_label }} ]</dd>
-      <dt>Firma digital</dt><dd>[ {{ status.signature_label }} ]</dd>
-      {% for k, v in status.details.items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+{% set stamp_text = {"ok": "Verificado", "alert": "Rechazado"}.get(status.state, "Pendiente") %}
+<article>
+  <header class="viewer-head">
+    <h1>{{ summary.subject }}</h1>
+    <dl class="meta">
+      <div><dt>De</dt><dd>{{ summary.sender }}</dd></div>
+      <div><dt>Para</dt><dd>{{ summary.recipient }}</dd></div>
+      <div><dt>Fecha</dt><dd>{{ summary.timestamp[:19].replace('T', ' ') }} UTC</dd></div>
     </dl>
+  </header>
+
+  <section class="verdict verdict-{{ status.state }}" aria-labelledby="verdict-title">
+    <div class="stamp" aria-hidden="true">{{ stamp_text }}<small>{{ 'AEAD + firma' if status.state != 'pending' else 'sin verificar' }}</small></div>
+    <div>
+      <h2>Estado de seguridad</h2>
+      <p class="visually-hidden" id="verdict-title">
+        {% if status.state == 'ok' %}Mensaje íntegro y firma verificada
+        {% elif status.state == 'alert' %}Fallo de seguridad: mensaje alterado o firma inválida
+        {% else %}Verificación pendiente de implementar{% endif %}
+      </p>
+      <dl class="verdict-grid">
+        <dt>Integridad AEAD</dt><dd>{{ status.integrity_label }}</dd>
+        <dt>Firma digital</dt><dd>{{ status.signature_label }}</dd>
+        {% for k, v in status.details.items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+      </dl>
+    </div>
     {% if tamper %}
-      <p class="small">Simulación activa: <strong>{{ tamper_targets[tamper] }}</strong> (copia en memoria; la BD no se modifica).</p>
+      <p class="verdict-sim">Simulación activa: <strong>{{ tamper_targets[tamper] }}</strong>. Se altera una copia en memoria; la base de datos no se modifica.</p>
     {% endif %}
   </section>
 
   {% if status.state == 'ok' %}
-    <section class="body">
-      <h2>Cuerpo del mensaje (descifrado)</h2>
+    <section>
+      <h2 class="body-label">Cuerpo del mensaje (descifrado)</h2>
       <pre class="mail-body">{{ status.body }}</pre>
     </section>
   {% elif status.state == 'alert' %}
     <section class="blocked" role="alert">
       <h2>{{ status.error_title }}</h2>
       <p>El contenido no se muestra. El mensaje ha sido rechazado y se ha registrado una alerta de ciberseguridad.</p>
-      <p class="small muted">Detalle: {{ status.error_detail }}</p>
+      <p class="detail">Detalle: {{ status.error_detail }}</p>
     </section>
   {% else %}
     <section class="blocked blocked-pending">
@@ -53,15 +58,15 @@
 </article>
 
 {% if not is_preview %}
-<section class="card attack">
-  <h2>Demostración: simular manipulación (MITM)</h2>
-  <p class="muted small">Altera una copia del paquete en memoria y vuelve a procesarla para comprobar que la aplicación la rechaza. Útil para las pruebas negativas de la memoria y la defensa.</p>
-  <div class="attack-grid">
+<section class="attack">
+  <h2>Simular manipulación (MITM)</h2>
+  <p class="muted small">Altera una copia del paquete en memoria y la vuelve a procesar para comprobar que la aplicación la rechaza.</p>
+  <ul class="attack-list">
     {% for field, label in tamper_targets.items() %}
-      <a class="btn btn-ghost btn-small" href="{{ url_for('web.view_message', msg_id=summary.msg_id, tamper=field) }}">{{ label }}</a>
+      <li><a class="attack-btn" href="{{ url_for('web.view_message', msg_id=summary.msg_id, tamper=field) }}" {% if tamper == field %}aria-current="true"{% endif %}>{{ label }}</a></li>
     {% endfor %}
-    {% if tamper %}<a class="btn btn-primary btn-small" href="{{ url_for('web.view_message', msg_id=summary.msg_id) }}">Ver original</a>{% endif %}
-  </div>
+    {% if tamper %}<li><a class="attack-btn attack-reset" href="{{ url_for('web.view_message', msg_id=summary.msg_id) }}">Ver el original</a></li>{% endif %}
+  </ul>
 </section>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,64 @@
+{# =========================================================================
+   _icons.html — Iconos SVG en línea (trazos de 24x24, estilo "outline").
+   Uso en una plantilla:
+       {% from "_icons.html" import icon %}
+       {{ icon("lock") }}            {{ icon("check", "check-path-icon") }}
+   Van dentro del HTML (no son ficheros ni fuentes externas), así que la CSP
+   no necesita cambios. aria-hidden: son decorativos; el texto de al lado
+   ya dice lo que significan.
+   ========================================================================= #}
+{% macro icon(name, extra="") -%}
+<svg class="icon icon-{{ name }} {{ extra }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{%- if name == "shield" -%}
+  <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/>
+{%- elif name == "shield-check" -%}
+  <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path class="check-path" d="m8.5 12 2.5 2.5 4.5-5"/>
+{%- elif name == "shield-alert" -%}
+  <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="M12 8v4.5"/><path d="M12 16h.01"/>
+{%- elif name == "lock" -%}
+  <rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>
+{%- elif name == "hourglass" -%}
+  <path d="M6.5 3h11"/><path d="M6.5 21h11"/><path d="M7.5 3c0 5 9 5 9 9s-9 4-9 9"/><path d="M16.5 3c0 5-9 5-9 9s9 4 9 9"/>
+{%- elif name == "inbox" -%}
+  <path d="M3.5 13.5 6 5.5h12l2.5 8"/><path d="M3.5 13.5v5h17v-5h-5l-1.5 2.5h-4L8.5 13.5z"/>
+{%- elif name == "send" -%}
+  <path d="m21 3-9.5 9.5"/><path d="M21 3 14.5 21l-3-8.5L3 9.5z"/>
+{%- elif name == "pen" -%}
+  <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
+{%- elif name == "key" -%}
+  <circle cx="7.5" cy="15.5" r="4"/><path d="m10.5 12.5 9-9"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/>
+{%- elif name == "copy" -%}
+  <rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>
+{%- elif name == "check" -%}
+  <path class="check-path" d="m5 12.5 4.5 4.5L19 7.5"/>
+{%- elif name == "alert" -%}
+  <path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4"/><path d="M12 17h.01"/>
+{%- elif name == "info" -%}
+  <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>
+{%- elif name == "x" -%}
+  <path d="M6 6l12 12"/><path d="M18 6 6 18"/>
+{%- elif name == "eye" -%}
+  <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>
+{%- elif name == "eye-off" -%}
+  <path d="M10 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4"/><path d="M6.6 6.7C3.9 8.4 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 5.4-1.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/>
+{%- elif name == "chevron-down" -%}
+  <path d="m6 9 6 6 6-6"/>
+{%- elif name == "arrow-right" -%}
+  <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+{%- elif name == "zap" -%}
+  <path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/>
+{%- elif name == "rotate" -%}
+  <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4.5H8"/>
+{%- elif name == "download" -%}
+  <path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M4.5 20h15"/>
+{%- elif name == "upload" -%}
+  <path d="M12 20V9"/><path d="m7 13.5 5-5 5 5"/><path d="M4.5 4h15"/>
+{%- elif name == "logout" -%}
+  <path d="M9 20.5H5.5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2H9"/><path d="m15.5 16.5 4.5-4.5-4.5-4.5"/><path d="M20 12H9"/>
+{%- elif name == "terminal" -%}
+  <path d="m5 7 5 5-5 5"/><path d="M12.5 17H19"/>
+{%- elif name == "fingerprint" -%}
+  <path d="M7.5 19.5a12 12 0 0 1-1.5-6 6 6 0 0 1 12 0"/><path d="M12 13.5a17 17 0 0 1-2 7"/><path d="M15 15.5a20 20 0 0 1-1.3 5"/><path d="M4 9.5a9 9 0 0 1 16 0"/><path d="M18 18.5a20 20 0 0 0 .5-3"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}

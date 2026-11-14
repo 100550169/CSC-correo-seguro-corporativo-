@@ -1,5 +1,32 @@
 # Historial de cambios
 
+## Rediseño visual de la interfaz (14/11/2026)
+
+Solo afecta a la capa web (`securemail/web/templates/` y `securemail/web/static/`),
+más dos etiquetas de texto de la carcasa (`core/message_processor.py` y la maqueta de
+`web/routes.py`) a las que se quitó la raya larga. No cambia `securemail/crypto/`
+ni ningún texto que comprueben las pruebas.
+
+Dirección "registro sobrio", elegida para que no parezca una plantilla generada:
+
+- **Color**: grises sin tinte, tinta casi negra para la acción principal y un único
+  acento cobalto para enlaces y foco. Estados fijos: verde verificado, rojo rechazado,
+  ámbar pendiente. Modo oscuro automático. Colores en OKLCH con contraste comprobado.
+- **Estructura de cliente de correo**: barra lateral con navegación de texto, bandeja
+  como tabla (De, Asunto, Fecha), redactor con cabeceras en filas y cuerpo amplio,
+  separadores de 1 px en lugar de tarjetas con sombra y un radio único de 4 px.
+- **Monoespaciada para los datos criptográficos** (huellas, algoritmos, fechas, consola).
+- **Sello de verificación** en el visor: VERIFICADO, RECHAZADO o PENDIENTE.
+- **Acceso** en dos columnas: a la izquierda, qué protege cada algoritmo; a la derecha,
+  el formulario.
+- **Animaciones solo donde comunican algo**, todas anuladas con "reducir movimiento":
+  el sello cae al verificar, la tarjeta tiembla al rechazar, el botón muestra el progreso
+  mientras el servidor trabaja ("Verificando credenciales…", "Firmando y cifrando…"),
+  las líneas nuevas de la consola destellan y la consola se pliega. Ninguna animación
+  oculta contenido.
+- **Seguridad sin cambios**: sin estilos ni scripts en línea, así que la CSP
+  (`script-src 'self'; style-src 'self'`) no se ha relajado. El JS usa `textContent`.
+
 ## Iteración 1.1 — Correcciones de la revisión de código (30/10/2026)
 
 Revisión de código de la carcasa (`/code-review`, nivel alto). Se encontraron
