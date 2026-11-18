@@ -27,7 +27,6 @@ import hmac
 from securemail.core.audit import log_crypto
 from argon2.low_level import hash_secret_raw,Type,HashingError
 from securemail.config import PASSWORD_SALT_BYTES,ARGON2_TIME_COST,ARGON2_MEMORY_COST_KIB,ARGON2_PARALLELISM,ARGON2_HASH_LENGTH
-ARGON2_HASH_LENGTH
 
 
 
@@ -100,14 +99,19 @@ def verify_password(password: str, stored_phc: str) -> bool:
         parallelism = int(p[1])
 
     except ValueError:
-        print("Los valores no son válidos.")
         return False
 
     #Comprueba que los valores están dentro de sus parametros.
-    if memory_cost<8192 or memory_cost>262144:
+    #SUELO = lo configurado en config.py: si alguien modifica la BD y pone
+    #parámetros más débiles (p. ej. m=8192,t=1), el hash sería mucho más barato
+    #de atacar por fuerza bruta. Por eso NUNCA se acepta menos coste del que
+    #usa hash_password (ataque de "degradación de parámetros").
+    #TECHO = límite anti-DoS: una PHC con m o t enormes haría que cada login
+    #consumiera gigas de memoria o minutos de CPU.
+    if memory_cost<ARGON2_MEMORY_COST_KIB or memory_cost>2*ARGON2_MEMORY_COST_KIB:
          return False
 
-    if time_cost<1 or time_cost>10:
+    if time_cost<ARGON2_TIME_COST or time_cost>2*ARGON2_TIME_COST:
          return False
 
     if parallelism<1 or parallelism>4:
@@ -163,8 +167,27 @@ def verify_password(password: str, stored_phc: str) -> bool:
     return result
 
 
+#PHC "señuelo": se calcula UNA sola vez (la primera vez que se pide) y se
+#reutiliza. Así un login con usuario inexistente cuesta exactamente lo mismo
+#que uno con usuario existente y contraseña mala: UN Argon2id (el de
+#verify_password). Si se recalculara en cada llamada costaría DOS, y midiendo
+#el tiempo de respuesta se sabría qué usuarios existen (enumeración por tiempo).
+_DUMMY_PHC: str | None = None
+
+
 def dummy_phc() -> str:
-    """Devuelve una cadena PHC válida pero que no corresponde a nadie."""
+    """Devuelve una cadena PHC válida pero que no corresponde a nadie.
+
+    Siempre devuelve la MISMA cadena (calculada una vez y guardada)."""
+    global _DUMMY_PHC
+    if _DUMMY_PHC is None:
+        _DUMMY_PHC = _make_dummy_phc()
+    return _DUMMY_PHC
+
+
+def _make_dummy_phc() -> str:
+    """Genera una PHC con los parámetros reales y una contraseña aleatoria
+    que nadie conoce (se descarta), así que nunca verificará."""
 
     # Generamos la contraseña aleatoria y hacemos el hash
     salt=secrets.token_bytes(PASSWORD_SALT_BYTES)
@@ -183,14 +206,3 @@ def dummy_phc() -> str:
 
     phc = f"$argon2id$v=19$m={ARGON2_MEMORY_COST_KIB},t={ARGON2_TIME_COST},p={ARGON2_PARALLELISM}${salt_clean}${hash_clean}"
     return phc
-    #raise NotImplementedError("passwords.dummy_phc")
-# Igual esto hay que cambiarlo
-# generamos el phc dummy
-# debe ser constante, así que si hay excepción la ignoramos porque significa que ya existe
-
-try:
-    DUMMY_PHC = dummy_phc()
-except:
-    raise ValueError("Error generando el PHC dummy.")
-if __name__=='__main__':
-    pass

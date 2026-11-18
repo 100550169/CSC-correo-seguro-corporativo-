@@ -32,16 +32,23 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
-from securemail.config import RSA_KEY_BITS, RSA_PUBLIC_EXPONENT
+import secrets
+from securemail.config import (
+    RSA_KEY_BITS, RSA_PUBLIC_EXPONENT,
+    AES_KEY_BYTES, GCM_NONCE_BYTES, GCM_TAG_BYTES, PRIVATE_KEY_SALT_BYTES,
+    ARGON2_TIME_COST, ARGON2_MEMORY_COST_KIB, ARGON2_PARALLELISM,
+)
 from securemail.core.audit import log_crypto
 from securemail.crypto.exceptions import KeyProtectionError
+from securemail.crypto.memory import zeroize
 
+from argon2.low_level import hash_secret_raw, Type
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import load_pem_private_key,load_pem_public_key
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives.serialization import load_der_public_key
 from cryptography.hazmat.primitives import hashes
 
 # =============================================================================
@@ -70,12 +77,7 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
     return (private_pem,public_pem)
 
 def generate_signing_keypair() -> tuple[bytes, bytes]:
-    """Genera el par de claves para FIRMA DIGITAL.
-
-    Returns:
-        ``(private_pem, public_pem)`` con los mismos formatos que la función anterior.
-
-    """
+    """Genera el par de claves para FIRMA DIGITAL."""
     # elijo Ed25519 en vez de P-256 porque
     # la seguridad de ambas es muy similar
     # (no se conocen ataques usando computadores cla´sicos contra ninguna de las dos)
@@ -108,100 +110,102 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
 # =============================================================================
 # 2. Protección de la clave privada en reposo (en la base de datos)
 # =============================================================================
+#Opción B (mecanismo propio). Se descartó la opción A (PKCS#8 cifrado de la
+#librería) porque con cryptography 50 usa PBKDF2-HMAC-SHA256 con solo 2048
+#iteraciones (la especificación exige >= 600 000) y AES-256-CBC sin MAC, que
+#está en nuestra lista de PROHIBIDOS. Con la opción B la clave privada queda
+#protegida con lo mismo que la contraseña (Argon2id) y con cifrado autenticado.
+#
+#Formato de los bytes guardados en la BD (todo lo necesario salvo la contraseña):
+#    MAGIC (8) || sal (16) || nonce (12) || ciphertext || tag (16)
+#MAGIC identifica el formato y su versión: si algún día se cambian algoritmos
+#o parámetros, se sabe con qué se cifró cada clave.
+_KEY_MAGIC = b"SMKEYv1\x00"
+_KEY_HEADER_LEN = len(_KEY_MAGIC) + PRIVATE_KEY_SALT_BYTES + GCM_NONCE_BYTES
+
+
+def _derive_kek(password: str, salt: bytes) -> bytearray:
+    """Deriva la KEK (Key Encryption Key) de la contraseña con Argon2id.
+
+    Mismos parámetros que el hash de login (config.py), pero con una sal
+    DISTINTA y propia de cada clave: así la KEK no tiene nada que ver con el
+    hash guardado en la BD (quien lo lea no obtiene la KEK).
+    Se devuelve en bytearray para poder borrarla con zeroize.
+    """
+    kek = hash_secret_raw(password.encode("utf-8"), salt,
+                          ARGON2_TIME_COST, ARGON2_MEMORY_COST_KIB,
+                          ARGON2_PARALLELISM, AES_KEY_BYTES, Type.ID)
+    #hash_secret_raw devuelve bytes inmutables: esa copia no se puede borrar
+    #(limitación de "mejor esfuerzo" de Python, igual que en service.py)
+    return bytearray(kek)
+
+
 def protect_private_key(private_pem: bytes, password: str) -> bytes:
     """Cifra una clave privada para guardarla en la base de datos.
 
-    Args:
-        private_pem: Clave privada en PEM PKCS#8 sin cifrar.
-        password: Contraseña del usuario (la carcasa la tiene en el registro).
+    Argon2id (contraseña -> KEK de 256 bits) + AES-256-GCM (cifra el PEM)."""
+    #comprobamos que lo que nos pasan es de verdad una clave privada PEM sin
+    #cifrar antes de protegerla (si no, se guardaría basura en la BD)
+    try:
+        load_pem_private_key(bytes(private_pem), password=None)
+    except (ValueError, TypeError) as exc:
+        raise KeyProtectionError("La clave privada no es un PEM válido.") from exc
 
-    Returns:
-        Bytes opacos que se guardan en la BD (``enc_private_protected`` /
-        ``sig_private_protected``). Deben contener TODO lo necesario para
-        desprotegerla después salvo la contraseña (p. ej. sal, nonce...).
+    #sal y nonce NUEVOS con CSPRNG en cada llamada: dos claves (o la misma
+    #clave protegida dos veces) nunca comparten KEK ni nonce
+    salt = secrets.token_bytes(PRIVATE_KEY_SALT_BYTES)
+    nonce = secrets.token_bytes(GCM_NONCE_BYTES)
 
-    QUÉ HAY QUE HACER (dos opciones; elegid y justificad)
-        Opción A — Mecanismo estándar de la librería: serializar la clave a
-            PKCS#8 cifrado con la contraseña.
-            Investigad QUÉ algoritmo usa por debajo y si cumple vuestra tabla
-            de algoritmos permitidos.
-        Opción B — Mecanismo propio:
-            1. Derivar una clave de cifrado (KEK) de la contraseña con una KDF
-               lenta y una sal NUEVA (distinta de la del login).
-            2. Cifrar el PEM con AES-256-GCM y un nonce nuevo.
-            3. Empaquetar sal + nonce + ciphertext + tag en los bytes devueltos.
-        En ambos casos: registrad en el log el mecanismo, no la clave.
+    kek = _derive_kek(password, salt)
+    try:
+        #AAD = cabecera completa: si alguien cambia la sal, el nonce o la
+        #versión en la BD, el tag deja de cuadrar y se detecta
+        header = _KEY_MAGIC + salt + nonce
+        ciphertext_and_tag = AESGCM(kek).encrypt(nonce, bytes(private_pem), header)
+    finally:
+        #la KEK se borra pase lo que pase
+        zeroize(kek)
 
-    POR QUÉ
-        Si roban la base de datos, las claves privadas deben seguir siendo
-        inútiles sin la contraseña de cada empleado.
-
-    PREGUNTAS DEFENSA
-        * ¿Por qué la sal de la KEK debe ser distinta de la del hash de login?
-        * ¿Qué pasa con las claves privadas si el usuario olvida la contraseña?
-        * ¿Y si el usuario cambia la contraseña?
-    """
-    # recuperamos la clave privada
-    # Cargamos la clave a partir del Pem proporcionado
-    # aquí password es None, ya que el pem
-    # no está encriptado
-    # incluir la clave haría que la función tratara de descrifrarlo
-
-    key = load_pem_private_key(private_pem,password=None)
-    # generamos el Pem a partir de la clave, encriptado con la contraseña
-
-    protected_pem = key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.BestAvailableEncryption(password=password.encode('utf-8')))
-    # hago log de los datos
-    # (log_crypto solo admite campos con nombre de ALLOWED_FIELDS).
-    # Comprobado con cryptography 50: BestAvailableEncryption en PKCS#8 usa
-    # PBES2 = PBKDF2-HMAC-SHA256 (2048 iteraciones) + AES-256-CBC, no scrypt
+    #log: mecanismo y parámetros públicos, nunca la clave ni la contraseña
     log_crypto("CLAVES",
                "Clave privada protegida",
-                algorithm="PKCS#8 PBES2 / AES-256-CBC",
-                kdf="PBKDF2-HMAC-SHA256",
-                kdf_params="iteraciones=2048")
-    return protected_pem
+               algorithm=f"AES-{AES_KEY_BYTES*8}-GCM",
+               kdf="Argon2id",
+               kdf_params=f"m={ARGON2_MEMORY_COST_KIB},t={ARGON2_TIME_COST},p={ARGON2_PARALLELISM}",
+               salt_bytes=PRIVATE_KEY_SALT_BYTES)
+    return header + ciphertext_and_tag
 
 
 def unprotect_private_key(protected: bytes, password: str) -> bytearray:
-    """Descifra una clave privada protegida y la devuelve en PEM.
+    """Descifra una clave privada protegida y la devuelve en PEM."""
+    #mensaje ÚNICO para cualquier fallo: no se distingue "contraseña mala" de
+    #"datos alterados" (no damos pistas a un atacante)
+    failure = "No se pudo descifrar la clave privada."
 
-    Args:
-        protected: Bytes devueltos antes por ``protect_private_key``.
-        password: Contraseña del usuario (la carcasa la tiene en el login).
+    #1. Validar la estructura ANTES de hacer nada costoso
+    if len(protected) < _KEY_HEADER_LEN + GCM_TAG_BYTES or not protected.startswith(_KEY_MAGIC):
+        raise KeyProtectionError(failure)
+    header = protected[:_KEY_HEADER_LEN]
+    salt = protected[len(_KEY_MAGIC):len(_KEY_MAGIC) + PRIVATE_KEY_SALT_BYTES]
+    nonce = protected[len(_KEY_MAGIC) + PRIVATE_KEY_SALT_BYTES:_KEY_HEADER_LEN]
+    ciphertext_and_tag = protected[_KEY_HEADER_LEN:]
 
-    Returns:
-        PEM de la clave privada en un ``bytearray`` (para poder borrarla
-        después con ``memory.zeroize``; la carcasa lo hace al cerrar sesión).
+    #2. Derivar la KEK con la sal guardada y descifrar. AES-GCM verifica el
+    #tag ANTES de devolver nada: contraseña errónea o datos alterados -> InvalidTag
+    kek = _derive_kek(password, salt)
+    try:
+        private_pem = bytearray(AESGCM(kek).decrypt(nonce, ciphertext_and_tag, header))
+    except InvalidTag:
+        log_crypto("CLAVES", "Clave privada no descifrada", result="FALLO",
+                   reason="contraseña incorrecta o datos alterados")
+        raise KeyProtectionError(failure) from None
+    finally:
+        zeroize(kek)
 
-    Raises:
-        KeyProtectionError: contraseña incorrecta o datos alterados.
-
-    QUÉ HAY QUE HACER
-        La operación inversa de ``protect_private_key``. Si la verificación
-        (tag GCM o descifrado PKCS#8) falla, lanzad ``KeyProtectionError``
-        sin dar más detalles.
-    """
-    # el flujo el siguiente es:
-    # primero se obtiene la clave a partir del pem, desencriptada
-    # con la contraseña
-    # si hubiese value error lanzas excepción personalizada
-
-    try: 
-        key = load_pem_private_key(protected,password=password.encode('utf-8'))
-    except (ValueError,TypeError):
-        raise KeyProtectionError("error de descifrado.")
-    
-    unprotected_pem = key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption())
-    log_crypto("CLAVES",
-               "Clave descifrada correctamente.")
-    return bytearray(unprotected_pem)
+    log_crypto("CLAVES", "Clave privada descifrada", algorithm=f"AES-{AES_KEY_BYTES*8}-GCM",
+               kdf="Argon2id", result="OK")
+    #bytearray: la carcasa la borra con zeroize al cerrar sesión
+    return private_pem
 
 
 
@@ -209,25 +213,7 @@ def unprotect_private_key(protected: bytes, password: str) -> bytearray:
 # 3. Utilidades sobre claves públicas (directorio de empleados)
 # =============================================================================
 def public_key_fingerprint(public_pem: bytes) -> str:
-    """Huella (fingerprint) de una clave pública, para mostrarla en la UI.
-
-    Returns:
-        Texto hexadecimal (p. ej. en grupos "AB:CD:...") del hash de la clave.
-
-    QUÉ HAY QUE HACER
-        1. Cargar la clave pública desde PEM.
-        2. Obtener su codificación DER canónica.
-        3. Calcular SHA-256 sobre ella y formatearlo para mostrarlo.
-
-    POR QUÉ
-        Dos empleados pueden comparar la huella por otro canal (en persona,
-        por teléfono) para comprobar que la clave pública del directorio es
-        realmente la del compañero. Es un sustituto sencillo de una PKI.
-
-    PREGUNTAS DEFENSA
-        * ¿Qué ataque permite un directorio de claves no autenticado?
-        * ¿Qué aportarían certificados X.509 y una PKI (lo menciona el enunciado)?
-    """
+    """Huella (fingerprint) de una clave pública, para mostrarla en la UI."""
     # Obtenemos la clave pública del PEM
     public_key = load_pem_public_key(public_pem)
     # Obtenemos los bytes del objeto de la clave en formato DEr

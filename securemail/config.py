@@ -98,5 +98,8 @@ AES_KEY_BYTES: int | None = 32          # tamaño de clave AES
 GCM_NONCE_BYTES: int | None = 12        # tamaño del nonce/IV
 GCM_TAG_BYTES: int | None = 16           # tamaño de la etiqueta
 
+#sal de la KEK que protege las claves privadas en reposo (distinta de la del login)
+PRIVATE_KEY_SALT_BYTES: int = 16
+
 RSA_KEY_BITS: int | None = 3072            # tamaño del módulo RSA
 RSA_PUBLIC_EXPONENT: int | None = 65537     # exponente público
