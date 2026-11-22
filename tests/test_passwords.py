@@ -19,7 +19,7 @@ import pytest
 from argon2.low_level import Type, hash_secret_raw
 
 from securemail import config
-from securemail.crypto.passwords import hash_password
+from securemail.crypto.passwords import hash_password, verify_password
 
 TODO = "TODO (alumnos): implementar esta prueba"
 
@@ -81,7 +81,8 @@ def test_hash_has_phc_format() -> None:
 
 def test_correct_password_verifies() -> None:
     """La contraseña con la que se generó el hash se verifica como ``True``."""
-    pytest.skip(TODO)
+    phc = hash_password(PASSWORD)
+    assert verify_password(PASSWORD, phc) is True
 
 
 def test_salt_is_unique_per_user() -> None:
@@ -111,23 +112,66 @@ def test_salt_is_unique_per_user() -> None:
 # ------------------------------------------------------------------- negativas
 def test_wrong_password_rejected() -> None:
     """Una contraseña distinta (aunque solo cambie un carácter) devuelve ``False``."""
-    pytest.skip(TODO)
+    phc = hash_password(PASSWORD)
+    assert verify_password(PASSWORD[:-1] + "?", phc) is False  # cambia un solo carácter
+    assert verify_password(PASSWORD.lower(), phc) is False
+    assert verify_password("", phc) is False
 
 
 def test_tampered_phc_rejected() -> None:
     """Si se altera la cadena PHC guardada (sal, hash o parámetros), la
     verificación falla de forma controlada (False o excepción propia), nunca
     con un error inesperado."""
-    pytest.skip(TODO)
+    phc = hash_password(PASSWORD)
+    _, algorithm, version, params, salt, digest = phc.split("$")
+
+    def flip(text: str) -> str:
+        return ("B" if text[0] == "A" else "A") + text[1:]
+
+    tampered = [
+        f"$argon2id${version}${params}${flip(salt)}${digest}",   # sal alterada
+        f"$argon2id${version}${params}${salt}${flip(digest)}",   # hash alterado
+        phc.replace("argon2id", "argon2i"),                      # otro algoritmo
+        phc.replace("v=19", "v=16"),                             # otra versión
+        phc.replace(f"t={config.ARGON2_TIME_COST}", "t=x"),      # parámetro no numérico
+        phc.replace(f",p={config.ARGON2_PARALLELISM}", ""),      # falta un parámetro
+        f"$argon2id${version}${params}${salt}",                  # faltan partes
+        f"$argon2id${version}${params}${salt}${digest[:-4]}",    # hash truncado
+        f"$argon2id${version}${params}$@@@@${digest}",           # base64 inválido
+        "", "basura", "$", "$$$$$",
+    ]
+    for candidate in tampered:
+        assert verify_password(PASSWORD, candidate) is False, candidate
 
 
 def test_parameters_cannot_be_downgraded() -> None:
     """Una cadena PHC con parámetros MÁS DÉBILES que los configurados (p. ej.
     t=1, m=8) no se acepta. ¿Por qué esto importa si roban y modifican la BD?"""
-    pytest.skip(TODO)
+    # Un atacante con acceso a la BD sustituye la PHC por otra con parámetros
+    # BARATOS pero con el hash CORRECTO de la contraseña: si se aceptara, los
+    # intentos de fuerza bruta contra ese usuario costarían una fracción.
+    salt = _b64_decode_unpadded(PHC_PATTERN.match(hash_password(PASSWORD)).group(4))
+    for memory, time_cost in ((8, 1), (8192, 1), (config.ARGON2_MEMORY_COST_KIB // 2, config.ARGON2_TIME_COST),
+                              (config.ARGON2_MEMORY_COST_KIB, config.ARGON2_TIME_COST - 1)):
+        digest = hash_secret_raw(PASSWORD.encode(), salt, time_cost, memory, 1,
+                                 config.ARGON2_HASH_LENGTH, Type.ID)
+        weak = (f"$argon2id$v=19$m={memory},t={time_cost},p=1$"
+                f"{base64.b64encode(salt).decode().rstrip('=')}${base64.b64encode(digest).decode().rstrip('=')}")
+        assert verify_password(PASSWORD, weak) is False, weak
 
 
 def test_login_fails_safely_for_unknown_user(app) -> None:  # type: ignore[no-untyped-def]
     """``UserManager.authenticate_user`` con un usuario inexistente lanza
     ``AuthenticationError`` con el MISMO mensaje que con contraseña errónea."""
-    pytest.skip(TODO)
+    from securemail.core.storage import Storage
+    from securemail.core.user_manager import UserManager
+    from securemail.crypto.exceptions import AuthenticationError
+
+    manager = UserManager(Storage(app.config["DATABASE_PATH"]))
+    manager.register_user("ana", PASSWORD)
+    with pytest.raises(AuthenticationError) as wrong_password:
+        manager.authenticate_user("ana", PASSWORD + "x", client_id="a")
+    with pytest.raises(AuthenticationError) as unknown_user:
+        manager.authenticate_user("noexiste", PASSWORD, client_id="b")
+    # Mismo mensaje: no se revela si el usuario existe
+    assert str(wrong_password.value) == str(unknown_user.value)
