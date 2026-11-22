@@ -32,11 +32,12 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
-from securemail.config import RSA_KEY_BITS
+from securemail.config import RSA_KEY_BITS,RSA_PUBLIC_EXPONENT
 from securemail.core.audit import log_crypto
 from exceptions import *
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import load_pem_private_key,load_pem_public_key
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -50,7 +51,7 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
     """Genera el par de claves para CIFRADO (envoltura de la clave de sesión)."""
 
     #Se crean las claves y se serializan.
-    private_key = rsa.generate_private_key(65537, 4096)
+    private_key = rsa.generate_private_key(RSA_PUBLIC_EXPONENT, RSA_KEY_BITS)
     public_key= private_key.public_key()
 
     private_pem= private_key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,
@@ -62,7 +63,7 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
         "CLAVES",
         "Par de claves RSA generado",
         algorithm="RSA",
-        key_bits=3072
+        key_bits=RSA_KEY_BITS
         )
 
     return (private_pem,public_pem)
@@ -97,7 +98,7 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
     log_crypto("CLAVES",
                "Claves de firma Ed25519 generadas",
                 algorithm="Ed25519",
-                key_bits=128)
+                key_bits=256)
 
     return private_bytes, public_bytes
 
@@ -254,7 +255,18 @@ def validate_public_key_pem(public_pem: bytes) -> str:
         Cargar el PEM con la librería y comprobar tipo y tamaño. Nunca
         aceptéis claves débiles aunque el PEM sea sintácticamente correcto.
     """
-    raise NotImplementedError("keys.validate_public_key_pem")
+    # Si hubiese un error al decodificar devolvería valueerror
+    # No hay que hacer nada adicional. 
+    key = load_pem_public_key(public_pem)
+    if isinstance(key, rsa.RSAPublicKey):
+        if key.key_size<2048:
+            raise ValueError("Longitud de cla ve RSA demasiado baja.")
+        return f"RSA {key.key_size} bits"
+    elif isinstance(key, Ed25519PublicKey):
+        return "Clave pública ED25519."
+    else:
+        raise ValueError("Algoritmo criptográfico no soportado.")
+        
 
 
 def export_private_key_pem(private_pem: bytes | bytearray, passphrase: str) -> bytes:
@@ -267,4 +279,25 @@ def export_private_key_pem(private_pem: bytes | bytearray, passphrase: str) -> b
         Cargar la clave privada y volver a serializarla a PKCS#8 cifrado con la
         passphrase indicada. Registrad en el log que se exportó (no el PEM).
     """
-    raise NotImplementedError("keys.export_private_key_pem")
+    if not passphrase or not passphrase.strip():
+        raise ValueError("Contraseña vacía.")
+    
+    # recuperamos la clave privada
+    # Cargamos la clave a partir del Pem proporcionado
+    # aquí password es None, ya que el pem
+    # no está encriptado
+    # incluir la clave haría que la función tratara de descrifrarlo
+    key = load_pem_private_key(bytes(private_pem), password=None)
+
+    # generamos el Pem a partir de la clave, encriptado con la contraseña
+    protected_pem = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(password=passphrase.encode('utf-8')))
+
+    # hago log de los datos
+    log_crypto("CLAVES",
+               "Clave privada exportada correctamente",
+                algorithm="PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+    return protected_pem
+
