@@ -1,0 +1,20 @@
+{# Columna oscura de las pantallas de acceso (login y registro).
+   Resume, por función, los algoritmos que usa la aplicación: es lo que un
+   empleado necesita saber, sin cifras de tamaños que podrían quedar
+   desfasadas si cambia config.py. #}
+<aside class="auth-side">
+  <span class="brand">
+    <strong>Correo Seguro</strong>
+    <span>Corporativo</span>
+  </span>
+  <div class="auth-claim">
+    <h2>Correo interno cifrado y firmado.</h2>
+    <p>Solo el destinatario puede leer cada mensaje, y puede comprobar quién lo envió.</p>
+  </div>
+  <dl class="auth-stack">
+    <dt>Contraseñas</dt><dd>Argon2id con sal única</dd>
+    <dt>Cuerpo del correo</dt><dd>AES-GCM, clave nueva por mensaje</dd>
+    <dt>Clave de sesión</dt><dd>RSA-OAEP con SHA-256</dd>
+    <dt>Firma</dt><dd>Ed25519</dd>
+  </dl>
+</aside>

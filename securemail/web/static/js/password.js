@@ -5,15 +5,20 @@
  * cualquiera puede saltarse el JavaScript, por eso la política real se
  * comprueba en el servidor (UserManager.validate_password_policy).
  * La contraseña nunca sale de este campo por culpa de este script.
+ *
+ * Visualmente: el medidor (#meter) tiene 4 tramos; el CSS los colorea según
+ * el atributo data-score (0-4) con una pequeña animación.
  */
 (function () {
   "use strict";
   const input = document.getElementById("password");
-  const bar = document.getElementById("meter-bar");
+  const meter = document.getElementById("meter");
+  const bar = document.getElementById("meter-bar");   // compatibilidad con la versión anterior
   const text = document.getElementById("meter-text");
-  if (!input || !bar) return;
+  if (!input || (!meter && !bar)) return;
 
   const LABELS = ["Muy débil", "Débil", "Aceptable", "Buena", "Robusta"];
+  const HINT = text ? text.textContent : "";
 
   input.addEventListener("input", function () {
     const p = input.value;
@@ -23,8 +28,11 @@
     if (p.length >= 16) score++;
     if (classes >= 3) score++;
     if (classes === 4 && p.length >= 14) score++;
-    bar.style.width = (score / 4) * 100 + "%";
-    bar.dataset.score = String(score);
-    text.textContent = p ? "Fortaleza: " + LABELS[score] : "";
+    if (meter) meter.dataset.score = String(score);
+    if (bar) {
+      bar.style.width = (score / 4) * 100 + "%";
+      bar.dataset.score = String(score);
+    }
+    if (text) text.textContent = p ? "Fortaleza: " + LABELS[score] : HINT;
   });
 })();

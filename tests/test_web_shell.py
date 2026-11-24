@@ -37,13 +37,16 @@ def test_security_headers_present(client) -> None:  # type: ignore[no-untyped-de
     assert res.headers["Cache-Control"] == "no-store"
 
 
-def test_register_reports_pending_crypto(client) -> None:  # type: ignore[no-untyped-def]
+def test_register_creates_user(client, app) -> None:  # type: ignore[no-untyped-def]
+    """Con hash_password, la generación de pares y protect_private_key ya
+    implementados (fases 2-3), el registro completa y redirige al login.
+    (Antes esta prueba esperaba "Pendiente de implementar".)"""
     res = client.post(
         "/register",
         data={"username": "ana", "password": "Correcta-Larga-123", "password_confirm": "Correcta-Larga-123"},
     )
-    assert res.status_code == 200
-    assert "Pendiente de implementar".encode() in res.data
+    assert res.status_code == 302
+    assert "/login" in res.headers["Location"]
 
 
 def test_weak_password_rejected_before_crypto(client) -> None:  # type: ignore[no-untyped-def]
@@ -69,8 +72,9 @@ def test_logs_api_only_shows_own_entries(app) -> None:  # type: ignore[no-untype
 
     victim_lines = [e["line"] for e in victim.get("/api/logs").get_json()]
     guest_lines = [e["line"] for e in guest.get("/api/logs").get_json()]
-    assert any("passwords.hash_password" in line for line in victim_lines)
-    assert not any("passwords.hash_password" in line for line in guest_lines)
+    # La línea de registro de "ana" solo la ve el navegador que se registró.
+    assert any("Usuario registrado" in line for line in victim_lines)
+    assert not any("Usuario registrado" in line for line in guest_lines)
     # El identificador interno del actor nunca se envía al navegador.
     assert all("_actor" not in e for e in victim.get("/api/logs").get_json())
 

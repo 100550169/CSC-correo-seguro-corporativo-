@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Logo de CSC (Correo Seguro Corporativo): sobre + sello de verificación.
+       Colores de la interfaz: tinta oklch(0.21 0.006 250) y acento cobalto oklch(0.48 0.15 258). -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#1b1e22"/>
+  <!-- sobre -->
+  <rect x="44" y="70" width="152" height="108" rx="12" fill="none" stroke="#ffffff" stroke-width="16"/>
+  <path d="M50 78 L120 130 L190 78" fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- sello de verificación -->
+  <circle cx="186" cy="182" r="46" fill="#2b5cbd" stroke="#1b1e22" stroke-width="12"/>
+  <path d="M166 183 L180 197 L206 168" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

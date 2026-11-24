@@ -1,26 +1,41 @@
 {# Gestión de claves (RF-06): ver huellas, descargar públicas, exportar la
-   privada cifrada con passphrase y verificar un PEM público importado. #}
+   privada cifrada con passphrase y verificar un PEM público importado.
+   data-copy: ui.js copia ese texto (la huella, que es pública) al portapapeles. #}
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Claves{% endblock %}
+{% macro fingerprint_block(label, fp) -%}
+  <div class="key-item">
+    <div class="key-label">
+      <strong>{{ label }}</strong>
+      {% if fp %}<button type="button" class="btn btn-ghost btn-small copy-btn" data-copy="{{ fp }}">{{ icon("copy") }}{{ icon("check") }}<span>Copiar huella</span></button>{% endif %}
+    </div>
+    {% if fp %}<code class="fingerprint">{{ fp }}</code>
+    {% else %}<span class="fingerprint fingerprint-pending">Huella pendiente de implementar</span>{% endif %}
+  </div>
+{%- endmacro %}
 {% block content %}
-<div class="page-head"><h1>Gestión de claves</h1></div>
+<div class="page-head">
+  <div>
+    <h1>Gestión de claves</h1>
+    <p>Compara las huellas por otro canal (en persona o por teléfono) para detectar claves suplantadas.</p>
+  </div>
+</div>
 
-<div class="grid-2">
-  <section class="card">
+<div class="split">
+  <section>
     <h2>Mis claves públicas</h2>
-    <dl class="security-grid">
-      <dt>Cifrado (RSA-OAEP)</dt><dd><code>{{ info.enc_fp or 'huella pendiente de implementar' }}</code></dd>
-      <dt>Firma (Ed25519)</dt><dd><code>{{ info.sig_fp or 'huella pendiente de implementar' }}</code></dd>
-    </dl>
+    {{ fingerprint_block("Cifrado (RSA-OAEP)", info.enc_fp) }}
+    {{ fingerprint_block("Firma (Ed25519)", info.sig_fp) }}
     {% if not is_preview %}
-    <p>
-      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='cifrado') }}">Descargar pública de cifrado (PEM)</a>
-      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='firma') }}">Descargar pública de firma (PEM)</a>
-    </p>
+    <div class="key-actions">
+      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='cifrado') }}">Descargar pública de cifrado</a>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('web.download_public_key', kind='firma') }}">Descargar pública de firma</a>
+    </div>
     {% endif %}
   </section>
 
-  <section class="card">
+  <section>
     <h2>Exportar mi clave privada</h2>
     <p class="muted small">Se descarga como PEM PKCS#8 <strong>cifrado</strong> con la passphrase que elijas. Nunca se exporta sin cifrar.</p>
     <form method="post" action="{{ url_for('web.export_private_key') }}" autocomplete="off">
@@ -37,25 +52,26 @@
   </section>
 </div>
 
-<section class="card">
+<section class="section stack-gap">
   <h2>Verificar la clave pública de un compañero</h2>
   <p class="muted small">Pega o sube el PEM que tu compañero te ha dado por otro canal. Se valida y se compara su huella con la del directorio del servidor.</p>
   <form method="post" action="{{ url_for('web.verify_public_key') }}" enctype="multipart/form-data" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="owner">Empleado</label>
-    <input id="owner" name="owner" maxlength="32" placeholder="usuario">
+    <input id="owner" name="owner" maxlength="32" placeholder="usuario" autocapitalize="none" spellcheck="false">
     <label for="pem_text">PEM de clave pública</label>
-    <textarea id="pem_text" name="pem_text" rows="5" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
-    <label for="pem_file">…o sube un fichero .pem</label>
+    <textarea id="pem_text" name="pem_text" rows="5" placeholder="-----BEGIN PUBLIC KEY-----" spellcheck="false"></textarea>
+    <label for="pem_file">O sube un fichero .pem</label>
     <input id="pem_file" name="pem_file" type="file" accept=".pem">
     <button type="submit" class="btn btn-primary">Validar y comparar</button>
   </form>
 
   {% if check %}
-  <div class="check {{ 'check-ok' if check.matches else 'check-bad' if check.matches is defined else '' }}">
+  {% set has_match = check.matches is defined %}
+  <div class="check {{ ('check-ok' if check.matches else 'check-bad') if has_match else '' }}" role="status">
     <p>Tipo: <strong>{{ check.description }}</strong></p>
     <p>Huella: <code>{{ check.fingerprint }}</code></p>
-    {% if check.matches is defined %}
+    {% if has_match %}
       <p>{{ 'Coincide con el directorio para ' ~ check.owner if check.matches else 'NO coincide con el directorio para ' ~ check.owner ~ ': posible clave suplantada.' }}</p>
     {% endif %}
   </div>

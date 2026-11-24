@@ -1,34 +1,50 @@
 {# Bandeja de entrada / enviados. Solo muestra METADATOS: el cuerpo está
-   cifrado y únicamente se descifra al abrir el correo en el visor. #}
+   cifrado y únicamente se descifra al abrir el correo en el visor.
+   data-href: ui.js hace que toda la fila sea clicable (el enlace real está
+   en el asunto, así funciona también con teclado y sin JavaScript). #}
 {% extends "base.html" %}
-{% block title %}{{ 'Bandeja de entrada' if folder == 'inbox' else 'Enviados' }}{% endblock %}
+{% from "_icons.html" import icon %}
+{% set is_inbox = folder == 'inbox' %}
+{% block title %}{{ 'Bandeja de entrada' if is_inbox else 'Enviados' }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ 'Bandeja de entrada' if folder == 'inbox' else 'Enviados' }}</h1>
+  <div>
+    <h1>{{ 'Bandeja de entrada' if is_inbox else 'Enviados' }}</h1>
+    {% if messages %}<p>{{ messages|length }} correo{{ '' if messages|length == 1 else 's' }}. El cuerpo se descifra y se verifica al abrirlo.</p>{% endif %}
+  </div>
   <a href="{{ url_for('web.compose') }}" class="btn btn-primary">Redactar</a>
 </div>
 
 {% if messages %}
-<ul class="mail-list">
-  {% for m in messages %}
-  <li>
-    {% if folder == 'inbox' %}
-    <a class="mail-row" href="{{ url_for('web.view_message', msg_id=m.msg_id) }}">
-    {% else %}
-    <div class="mail-row">
-    {% endif %}
-      <span class="mail-peer">{{ m.sender if folder == 'inbox' else 'Para: ' ~ m.recipient }}</span>
-      <span class="mail-subject">{{ m.subject }}</span>
-      <span class="mail-date">{{ m.timestamp[:16].replace('T', ' ') }}</span>
-      <span class="badge badge-locked" title="Cuerpo cifrado; se verifica al abrir">&#128274; cifrado</span>
-    {% if folder == 'inbox' %}</a>{% else %}</div>{% endif %}
-  </li>
-  {% endfor %}
-</ul>
-{% if folder == 'sent' %}
-<p class="muted small">Los correos enviados están cifrados con la clave pública del destinatario: ni siquiera el remitente puede volver a descifrarlos (decisión de diseño a comentar en la memoria).</p>
+<table class="mail-table">
+  <thead>
+    <tr>
+      <th scope="col">{{ 'De' if is_inbox else 'Para' }}</th>
+      <th scope="col">Asunto</th>
+      <th scope="col">Fecha (UTC)</th>
+      <th scope="col"><span class="visually-hidden">Estado</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in messages %}
+    {% set href = url_for('web.view_message', msg_id=m.msg_id) if is_inbox else '' %}
+    <tr {% if is_inbox %}class="is-link" data-href="{{ href }}"{% endif %}>
+      <td class="col-peer">{{ m.sender if is_inbox else m.recipient }}</td>
+      <td>{% if is_inbox %}<a href="{{ href }}">{{ m.subject }}</a>{% else %}{{ m.subject }}{% endif %}</td>
+      <td class="col-date">{{ m.timestamp[:16].replace('T', ' ') }}</td>
+      <td class="col-lock" title="Cuerpo cifrado">{{ icon("lock") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not is_inbox %}
+<p class="note">Los correos enviados están cifrados con la clave pública del destinatario: ni siquiera el remitente puede volver a descifrarlos.</p>
 {% endif %}
 {% else %}
-<div class="card empty">No hay correos{{ ' recibidos' if folder == 'inbox' else ' enviados' }}.</div>
+<div class="empty">
+  <h2>No hay correos{{ ' recibidos' if is_inbox else ' enviados' }}.</h2>
+  <p>{{ 'Cuando alguien te escriba aparecerá aquí, cifrado hasta que lo abras.' if is_inbox else 'Los correos que envíes aparecerán aquí.' }}</p>
+  <a href="{{ url_for('web.compose') }}" class="btn btn-primary">Redactar un correo</a>
+</div>
 {% endif %}
 {% endblock %}

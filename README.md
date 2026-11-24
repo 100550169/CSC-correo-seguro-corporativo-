@@ -50,6 +50,17 @@ python run.py
 
 Abrir <http://127.0.0.1:5000>. La aplicación solo escucha en `localhost`.
 
+**Acceso directo en Windows.** `tools\iniciar_csc.bat` arranca el servidor y abre
+el navegador cuando ya responde (si ya estaba en marcha, solo abre el navegador).
+Para tener el acceso directo "CSC - Correo Seguro" en el escritorio, con el icono
+de `assets/csc.ico`, ejecutar una vez:
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools\crear_acceso_directo.ps1
+```
+
+La ventana del servidor se abre minimizada; cerrarla detiene la aplicación.
+
 - **Modo maqueta**: en la pantalla de login, *"Entrar como invitado"* permite
   recorrer todas las pantallas con correos de ejemplo (verde, rojo y pendiente)
   sin criptografía. Desactivadlo para la entrega: `PREVIEW_MODE_ENABLED = False`

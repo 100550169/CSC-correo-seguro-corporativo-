@@ -1,11 +1,22 @@
 {# =========================================================================
    base.html — Plantilla común a todas las pantallas.
-   * Cabecera con navegación y usuario.
-   * Mensajes "flash" (éxito, error, pendiente de implementar).
-   * Consola de auditoría fija en la parte inferior (la rellena console.js).
+   * Con sesión: barra lateral (marca, navegación, usuario) + contenido +
+     consola de auditoría fija abajo (la rellena console.js).
+   * Sin sesión (login / registro): la página ocupa toda la pantalla.
+   * ui.js añade las microinteracciones (estado "trabajando", copiar huella,
+     mostrar contraseña, cerrar avisos). Todo funciona también sin JavaScript.
    Jinja escapa automáticamente todo lo que se imprime con {{ ... }}, lo que
    evita que el contenido de un correo pueda inyectar HTML/JS (XSS).
+   La CSP solo permite CSS/JS servidos por la app: por eso no hay estilos ni
+   scripts en línea en ninguna plantilla.
    ========================================================================= #}
+{% from "_icons.html" import icon %}
+{%- set nav_items = [
+    ("web.compose", "Redactar", "nav-compose"),
+    ("web.inbox", "Bandeja de entrada", ""),
+    ("web.sent", "Enviados", ""),
+    ("web.keys_page", "Claves", ""),
+] -%}
 <!doctype html>
 <html lang="es">
 <head>
@@ -14,49 +25,59 @@
   <title>{% block title %}Correo Seguro{% endblock %} · Correo Seguro Corporativo</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">&#9670;</span>
-      <span>Correo Seguro Corporativo</span>
-    </div>
+<body class="{{ '' if current_user else 'no-console' }}">
+  <div class="shell">
     {% if current_user %}
-      <nav class="nav">
-        <a href="{{ url_for('web.inbox') }}">Bandeja</a>
-        <a href="{{ url_for('web.sent') }}">Enviados</a>
-        <a href="{{ url_for('web.compose') }}" class="nav-primary">Redactar</a>
-        <a href="{{ url_for('web.keys_page') }}">Claves</a>
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('web.inbox') }}">
+        <strong>Correo Seguro</strong>
+        <span>Corporativo</span>
+      </a>
+      <nav class="nav" aria-label="Principal">
+        {% for endpoint, label, cls in nav_items %}
+          <a href="{{ url_for(endpoint) }}" class="{{ cls }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
       </nav>
       <div class="user">
-        {% if is_preview %}<span class="badge badge-pending">MAQUETA</span>{% endif %}
         <span class="user-name">{{ current_user }}</span>
+        <span class="user-role">{{ 'Modo maqueta (datos de ejemplo)' if is_preview else 'Sesión con claves desbloqueadas' }}</span>
         <form method="post" action="{{ url_for('web.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-ghost">Salir</button>
+          <button type="submit" class="btn btn-ghost btn-small">Cerrar sesión</button>
         </form>
       </div>
+    </aside>
     {% endif %}
-  </header>
 
-  <main class="content">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, text in messages %}
-        <div class="flash flash-{{ category }}" role="status">{{ text }}</div>
-      {% endfor %}
-    {% endwith %}
-    {% block content %}{% endblock %}
-  </main>
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flashes">
+          {% for category, text in messages %}
+            <div class="flash flash-{{ category }}" role="status" data-flash="{{ category }}">
+              <span class="flash-text">{{ text }}</span>
+              <button type="button" class="flash-close" aria-label="Cerrar aviso" hidden>{{ icon("x") }}</button>
+            </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 
   {% if current_user %}
   <section class="console" aria-label="Consola de auditoría criptográfica">
     <div class="console-head">
-      <span>CONSOLA DE AUDITORÍA Y LOGS CRIPTOGRÁFICOS</span>
-      <button type="button" class="btn btn-ghost btn-small" id="console-toggle">Ocultar</button>
+      <span class="console-title">Auditoría criptográfica</span>
+      <span class="console-count" id="console-count" aria-label="Entradas mostradas">0</span>
+      <button type="button" class="console-toggle" id="console-toggle" aria-expanded="true">{{ icon("chevron-down") }}<span>Ocultar</span></button>
     </div>
-    <ol class="console-body" id="console-body"></ol>
+    <ol class="console-body" id="console-body" aria-live="polite"></ol>
   </section>
   <script src="{{ url_for('static', filename='js/console.js') }}"></script>
   {% endif %}
+  <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

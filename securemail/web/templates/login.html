@@ -1,31 +1,37 @@
-{# Pantalla de inicio de sesión. El formulario lleva token CSRF. #}
+{# Pantalla de inicio de sesión. El formulario lleva token CSRF.
+   data-busy: texto que muestra ui.js en el botón mientras el servidor
+   verifica la contraseña con Argon2id (tarda alrededor de un segundo). #}
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Iniciar sesión{% endblock %}
 {% block content %}
 <div class="auth">
-  <section class="card auth-card">
-    <h1>Iniciar sesión</h1>
-    <p class="muted">La contraseña se verifica contra su hash derivado con sal única (formato PHC) mediante comparación en tiempo constante.</p>
-    <form method="post" autocomplete="off">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label for="username">Usuario</label>
-      <input id="username" name="username" value="{{ username }}" required maxlength="32" autofocus>
-      <label for="password">Contraseña</label>
-      <input id="password" name="password" type="password" required maxlength="256">
-      <button type="submit" class="btn btn-primary btn-block">Entrar</button>
-    </form>
-    <p class="muted small">¿No tienes cuenta? <a href="{{ url_for('web.register') }}">Regístrate</a></p>
-  </section>
+  {% include "_auth_side.html" %}
+  <section class="auth-main">
+    <div class="auth-form">
+      <h1>Iniciar sesión</h1>
+      <p>Tus claves privadas se desbloquean con tu contraseña y solo viven en memoria durante la sesión.</p>
+      <form method="post" autocomplete="off" data-busy="Verificando credenciales…">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="username">Usuario</label>
+        <input id="username" name="username" value="{{ username }}" required maxlength="32" autofocus autocapitalize="none" spellcheck="false">
+        <label for="password">Contraseña</label>
+        <input id="password" name="password" type="password" required maxlength="256">
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
+      <p class="auth-foot">¿No tienes cuenta? <a href="{{ url_for('web.register') }}">Crear una cuenta</a></p>
+    </div>
 
-  {% if preview_enabled %}
-  <section class="card auth-card preview-card">
-    <h2>Modo maqueta</h2>
-    <p class="muted">Recorre todas las pantallas con correos de ejemplo mientras implementáis la criptografía. Desactívalo en <code>config.py</code> para la entrega.</p>
-    <form method="post" action="{{ url_for('web.preview') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-ghost btn-block">Entrar como invitado</button>
-    </form>
+    {% if preview_enabled %}
+    <div class="preview-box">
+      <h2>Modo maqueta</h2>
+      <p class="muted small">Recorre todas las pantallas con correos de ejemplo, sin crear una cuenta.</p>
+      <form method="post" action="{{ url_for('web.preview') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-ghost btn-small">Entrar como invitado</button>
+      </form>
+    </div>
+    {% endif %}
   </section>
-  {% endif %}
 </div>
 {% endblock %}
