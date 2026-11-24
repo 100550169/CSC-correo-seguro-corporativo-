@@ -39,7 +39,7 @@ def storage(db_path: Path) -> Storage:
 
 @pytest.fixture
 def crypto() -> CryptoService:
-    """Instancia del servicio criptográfico que implementáis vosotros."""
+    """Instancia del servicio criptográfico (``CryptoService``)."""
     return CryptoService()
 
 
@@ -93,6 +93,20 @@ def sig_keys() -> tuple[bytes, bytes]:
 def other_sig_keys() -> tuple[bytes, bytes]:
     """Par de firma de OTRO usuario (suplantación)."""
     return _keys.generate_signing_keypair()
+
+
+@pytest.fixture
+def unsupported_curve_pem() -> bytes:
+    """PEM de una clave pública EC en la curva secp112r1, que la librería NO
+    soporta: al cargarla lanza ``UnsupportedAlgorithm`` (que no es un
+    ``ValueError``). Sirve para probar que eso no rompe la aplicación."""
+    import base64
+
+    algorithm = bytes.fromhex("301006072a8648ce3d020106052b81040006")  # id-ecPublicKey + secp112r1
+    point = b"\x04" + b"\x01" * 28
+    body = algorithm + b"\x03" + bytes([len(point) + 1]) + b"\x00" + point
+    der = b"\x30" + bytes([len(body)]) + body
+    return b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(der) + b"-----END PUBLIC KEY-----\n"
 
 
 @pytest.fixture

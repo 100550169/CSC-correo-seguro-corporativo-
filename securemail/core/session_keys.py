@@ -132,10 +132,10 @@ class KeyVault:
 
     @staticmethod
     def _wipe(keys: UnlockedKeys, reason: str) -> None:
-        """Sobrescribe las claves con la función ``zeroize`` de los alumnos."""
+        """Sobrescribe las claves con ``memory.zeroize``."""
         for buffer in (keys.enc_private_pem, keys.sig_private_pem):
             try:
-                memory.zeroize(buffer)  # <- función que implementáis vosotros
+                memory.zeroize(buffer)
             except NotImplementedError:
                 log_pending("memory.zeroize")
                 return

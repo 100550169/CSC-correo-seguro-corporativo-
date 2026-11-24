@@ -72,7 +72,6 @@ class MalformedPackageError(SecureMailCryptoError):
 class ReplayError(SecureMailCryptoError):
     """El mensaje ya se había recibido antes (ataque de repetición).
 
-    El enunciado pide probar la "reutilización o repetición de mensajes" cuando
-    sea aplicable. La carcasa ya impide guardar dos veces el mismo msg_id;
-    podéis usar esta excepción si añadís más comprobaciones.
+    Reservada: hoy la repetición se impide en la BD (``msg_id`` es clave
+    primaria y guardar dos veces el mismo id lanza ``sqlite3.IntegrityError``).
     """

@@ -119,8 +119,8 @@ class UserManager:
         enc_private_protected = keys.protect_private_key(enc_private_pem, password)
         sig_private_protected = keys.protect_private_key(sig_private_pem, password)
         # Nota: enc_private_pem y sig_private_pem son ``bytes`` (inmutables) y
-        # no se pueden sobrescribir; se liberan al salir de la función.
-        # Comentad esta limitación en la memoria (ver crypto/memory.py).
+        # no se pueden sobrescribir; se liberan al salir de la función
+        # (limitación de "mejor esfuerzo", ver crypto/memory.py).
 
         self._storage.add_user(
             username,

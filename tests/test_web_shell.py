@@ -1,20 +1,20 @@
 """
 test_web_shell.py — Pruebas de la carcasa web.
 
-Comprueban que la interfaz funciona y falla de forma segura mientras la
-criptografía no está implementada, y algunas defensas de la propia web.
-Este fichero está COMPLETO.
-
-Nota: cuando implementéis passwords.py, la prueba
-``test_register_reports_pending_crypto`` dejará de ver "Pendiente de
-implementar" para el hash; es lo esperado. Podéis borrarla o adaptarla.
+Comprueban que la interfaz funciona y falla de forma segura, algunas
+defensas de la propia web y el flujo completo de un correo a través de la web.
 """
 
 from __future__ import annotations
 
+import io
+import re
+
 from securemail.core.audit import log_crypto
 
 import pytest
+
+PASSWORD = "Correcta-Larga-123"
 
 
 def test_login_page_renders(client) -> None:  # type: ignore[no-untyped-def]
@@ -85,3 +85,97 @@ def test_audit_log_blocks_secret_fields() -> None:
         log_crypto("AUTH", "no debería registrarse", password="secreto")
     with pytest.raises(ValueError):
         log_crypto("CLAVES", "no debería registrarse", reason="-----BEGIN PRIVATE KEY-----")
+
+
+# =============================================================================
+# Flujo completo a través de la web (registro, envío, lectura, ataques)
+# =============================================================================
+@pytest.fixture
+def two_browsers(app):  # type: ignore[no-untyped-def]
+    """Dos navegadores con sesión iniciada: ``ana`` (remitente) y ``luis``."""
+    ana, luis = app.test_client(), app.test_client()
+    for browser, name in ((ana, "ana"), (luis, "luis")):
+        browser.post("/register", data={"username": name, "password": PASSWORD, "password_confirm": PASSWORD})
+        assert browser.post("/login", data={"username": name, "password": PASSWORD}).status_code == 302
+    return ana, luis
+
+
+def _send_and_get_id(ana, luis, body: str) -> str:  # type: ignore[no-untyped-def]
+    res = ana.post("/compose", data={"recipient": "luis", "subject": "Balances Q3", "body": body})
+    assert res.status_code == 302 and "/sent" in res.headers["Location"]
+    # set(): la bandeja puede enlazar el mismo correo más de una vez
+    ids = set(re.findall(r"/message/([0-9a-f-]{36})", luis.get("/inbox").get_data(as_text=True)))
+    assert len(ids) == 1
+    return ids.pop()
+
+
+def test_web_send_and_read(two_browsers) -> None:  # type: ignore[no-untyped-def]
+    """Ana envía un correo por la web y Luis lo lee descifrado y verificado."""
+    ana, luis = two_browsers
+    body = "Cuerpo confidencial con acentos — ñ €"
+    msg_id = _send_and_get_id(ana, luis, body)
+    page = luis.get(f"/message/{msg_id}").get_data(as_text=True)
+    assert body in page
+    assert "Violación de Integridad" not in page
+
+
+def test_web_tampered_message_is_blocked(two_browsers) -> None:  # type: ignore[no-untyped-def]
+    """Simulación MITM de CADA campo: el visor bloquea y el texto NUNCA aparece.
+    (Un solo correo para todos los campos: la alteración se hace sobre una
+    copia en memoria y la BD no cambia.)"""
+    from securemail.core.message_processor import TAMPER_TARGETS
+
+    ana, luis = two_browsers
+    body = "Texto que no debe filtrarse"
+    msg_id = _send_and_get_id(ana, luis, body)
+    for field in TAMPER_TARGETS:
+        res = luis.get(f"/message/{msg_id}?tamper={field}")
+        assert res.status_code == 200, field
+        page = res.get_data(as_text=True)
+        assert body not in page, field
+        assert "Error Criptográfico" in page, field
+    # Sin manipulación, el mismo correo sigue abriéndose bien
+    assert body in luis.get(f"/message/{msg_id}").get_data(as_text=True)
+
+
+def test_web_only_recipient_can_open(two_browsers) -> None:  # type: ignore[no-untyped-def]
+    """El remitente (ni nadie que no sea el destinatario) puede abrir el correo."""
+    ana, luis = two_browsers
+    msg_id = _send_and_get_id(ana, luis, "solo para luis")
+    assert ana.get(f"/message/{msg_id}").status_code == 403
+    assert luis.get("/message/no-existe").status_code == 404
+    assert luis.get(f"/message/{msg_id}?tamper=otro").status_code == 400
+
+
+def test_web_export_private_key_is_encrypted(two_browsers) -> None:  # type: ignore[no-untyped-def]
+    """La descarga de la clave privada siempre sale cifrada (PKCS#8 cifrado)."""
+    ana, _ = two_browsers
+    for kind in ("firma", "cifrado"):
+        res = ana.post("/keys/export", data={"kind": kind, "passphrase": "Passphrase-Larga-1"})
+        assert res.status_code == 200
+        assert res.data.startswith(b"-----BEGIN ENCRYPTED PRIVATE KEY-----")
+        assert b"BEGIN PRIVATE KEY" not in res.data
+
+
+def test_web_verify_public_key(two_browsers) -> None:  # type: ignore[no-untyped-def]
+    """Verificar la clave de un compañero: coincide con el directorio si es la suya."""
+    ana, luis = two_browsers
+    luis_sig = luis.get("/keys/public/firma.pem").data
+    res = ana.post("/keys/verify", data={"owner": "luis", "pem_text": luis_sig.decode()})
+    assert res.status_code == 200
+    assert "Ed25519".upper() in res.get_data(as_text=True).upper()
+
+
+def test_web_verify_rejects_bad_keys_without_crashing(two_browsers, unsupported_curve_pem) -> None:  # type: ignore[no-untyped-def]
+    """Claves corruptas o de algoritmos no soportados se rechazan con un
+    aviso; nunca dan un error 500 (antes una curva EC no soportada lo daba)."""
+    ana, _ = two_browsers
+    for pem in (unsupported_curve_pem, b"no es un PEM", b"\xff\xfe\x00"):
+        res = ana.post(
+            "/keys/verify",
+            data={"owner": "luis", "pem_file": (io.BytesIO(pem), "clave.pem")},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        assert res.status_code == 200
+        assert "Clave rechazada" in res.get_data(as_text=True)

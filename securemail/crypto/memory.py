@@ -1,21 +1,24 @@
 """
 memory.py — Borrado de material sensible en memoria.        [ZONA DEL ALUMNO]
 
-Requisito (RNF-3 de vuestra especificación): las variables con material
+Requisito (RNF-3 de la especificación): las variables con material
 criptográfico sensible deben sobrescribirse explícitamente tras usarse.
 
-Contexto que debéis entender (y explicar en la memoria):
+Contexto:
     * En Python los objetos ``bytes`` y ``str`` son INMUTABLES: no se pueden
-      sobrescribir. Por eso el material sensible que queráis borrar debe vivir
-      en un ``bytearray`` (mutable).
-    * Aun así, Python puede haber hecho copias internas que no controláis
-      (por ejemplo, al convertir a ``bytes`` para pasarlo a la librería).
-      El borrado es de "mejor esfuerzo", no una garantía absoluta. Reconocer
-      esta limitación en la memoria demuestra comprensión.
+      sobrescribir. Por eso el material sensible que se quiere borrar vive
+      en un ``bytearray`` (mutable), y ``zeroize`` rechaza cualquier otro tipo.
+    * Aun así, Python o la librería pueden haber hecho copias internas que no
+      controlamos (por ejemplo, al convertir a ``bytes`` para pasarlo a RSA).
+      El borrado es de "mejor esfuerzo", no una garantía absoluta.
 
-La carcasa ya llama a ``zeroize`` en dos sitios:
-    * Al cerrar sesión, sobre las claves privadas desbloqueadas.
-    * Tras procesar cada mensaje, si vuestras funciones devuelven bytearray.
+Dónde se llama a ``zeroize``:
+    * keys.py      -> la KEK derivada de la contraseña, al proteger y al
+                      desproteger una clave privada.
+    * service.py   -> la clave AES de sesión, al cifrar y al descifrar (en un
+                      ``finally``: también si el descifrado falla).
+    * core/session_keys.py -> las claves privadas desbloqueadas, al cerrar
+                      sesión o cuando la sesión caduca.
 """
 
 from __future__ import annotations

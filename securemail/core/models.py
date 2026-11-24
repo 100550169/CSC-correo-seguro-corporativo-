@@ -58,10 +58,10 @@ class EncryptedPackage:
         sender / recipient: Nombres de usuario de remitente y destinatario.
         subject: Asunto (ver la nota de diseño del módulo).
         timestamp: Fecha ISO 8601 en UTC.
-        algorithm_info: Texto descriptivo de los algoritmos usados, lo rellena
-            vuestro CryptoService (p. ej. "AES-256-GCM / RSA-OAEP-4096 / Ed25519").
+        algorithm_info: Texto descriptivo de los algoritmos usados
+            (``CryptoService.algorithm_info``).
 
-    Atributos binarios (los rellena vuestro CryptoService):
+    Atributos binarios (los rellena CryptoService):
         ciphertext: Cuerpo cifrado.
         encrypted_session_key: Clave simétrica de sesión, cifrada ("envuelta")
             con la clave pública del destinatario.
@@ -88,16 +88,12 @@ class EncryptedPackage:
         return {name: getattr(self, name) for name in _METADATA_FIELDS}
 
     def canonical_metadata(self) -> bytes:
-        """Codificación DETERMINISTA de los metadatos, en bytes.
+        """Codificación DETERMINISTA de los metadatos (claves ordenadas, sin
+        espacios, UTF-8): los mismos metadatos dan siempre los mismos bytes.
 
-        "Determinista" significa que los mismos metadatos producen SIEMPRE los
-        mismos bytes (claves ordenadas, sin espacios, UTF-8). Es lo que
-        necesitáis si queréis autenticar los metadatos, por ejemplo usándolos
-        como datos asociados (AAD) de AES-GCM o incluyéndolos en lo que se
-        firma: emisor y receptor deben calcular exactamente los mismos bytes.
-
-        Ojo: ``algorithm_info`` forma parte de los metadatos, así que debe
-        estar ya rellenado ANTES de calcular esto si lo vais a autenticar.
+        Se usa como AAD de AES-GCM y dentro de lo firmado, así que emisor y
+        receptor calculan exactamente los mismos bytes. ``algorithm_info``
+        forma parte de ellos y se rellena antes de llamar a esta función.
         """
         return json.dumps(self.metadata(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
@@ -114,9 +110,8 @@ class EncryptedPackage:
         """Reconstruye un paquete desde JSON, validando su ESTRUCTURA.
 
         Solo comprueba que estén todos los campos y que el base64 sea válido.
-        Las comprobaciones de LONGITUD (p. ej. que el nonce mida lo que debe)
-        dependen de vuestros parámetros y os corresponden a vosotros en
-        ``CryptoService.decrypt_hybrid_message``.
+        Las comprobaciones de LONGITUD (nonce, tag, clave envuelta) se hacen
+        en ``CryptoService.decrypt_hybrid_message``.
 
         Raises:
             MalformedPackageError: si el JSON no tiene la forma esperada.

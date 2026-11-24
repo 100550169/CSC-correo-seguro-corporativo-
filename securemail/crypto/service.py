@@ -23,10 +23,10 @@ ESQUEMA HÍBRIDO (para cada correo)
 
 ¿Qué son los "datos asociados" (AAD)?
     Datos que NO se cifran pero que SÍ quedan protegidos por la etiqueta GCM.
-    La carcasa os pasa ``associated_data`` = metadatos canónicos del correo
-    (id, remitente, destinatario, asunto, fecha, algoritmos). Si un atacante
-    cambia, p. ej., el remitente en la base de datos, la verificación del tag
-    fallará. Decidid si los usáis y explicadlo en la memoria.
+    La carcasa pasa ``associated_data`` = metadatos canónicos del correo
+    (id, remitente, destinatario, asunto, fecha, algoritmos). Se usan como
+    AAD de AES-GCM y también dentro de lo firmado: si un atacante cambia,
+    p. ej., el remitente en la base de datos, la verificación del tag falla.
 
 Quién llama a esta clase: ``securemail/core/message_processor.py``, que es
 quien decide el ORDEN de las operaciones y convierte vuestras excepciones en
@@ -68,8 +68,8 @@ def _signed_payload(message: str, associated_data: bytes) -> bytes:
     y "AAD=a, cuerpo=bc" darían los mismos bytes y la misma firma, y un
     atacante podría mover bytes de los metadatos al cuerpo sin invalidarla.
 
-    IMPORTANTE: ``sign_message`` debe firmar EXACTAMENTE lo que devuelve esta
-    función; si firma otra cosa, ninguna firma se verificará.
+    ``sign_message`` y ``verify_signature`` usan ambas esta función, así que
+    firman y verifican exactamente los mismos bytes.
     """
     body = message.encode("utf-8")
     return (
@@ -83,8 +83,8 @@ class CryptoService:
     """Operaciones criptográficas sobre correos."""
 
     #: Texto que describe los algoritmos usados. Se guarda en los metadatos
-    #: del paquete (y por tanto queda autenticado si usáis los metadatos como
-    #: AAD) y se muestra en la UI y en el log.
+    #: del paquete (y por tanto queda autenticado, porque los metadatos son
+    #: el AAD de AES-GCM y forman parte de lo firmado) y se muestra en la UI.
    
     #Se construye desde config para que nunca quede desfasado respecto a los
     #parámetros reales (antes decía AES-128 con AES_KEY_BYTES = 32)
@@ -101,18 +101,23 @@ class CryptoService:
     ) -> dict[str, bytes]:
         """Cifra el cuerpo de un correo para un destinatario concreto."""
         start_time = time.perf_counter()
-        #Se generan session key y iv.
-        session_key=bytearray(secrets.token_bytes(AES_KEY_BYTES))
-        iv=secrets.token_bytes(GCM_NONCE_BYTES)
-        
-        
+
         #se comprueba la clave del destinatario ANTES de cifrar nada:
         #debe ser RSA (la de cifrado, no la de firma) y de al menos 2048 bits
-        recipient_public_key = serialization.load_pem_public_key(recipient_public_pem)
+        try:
+            recipient_public_key = serialization.load_pem_public_key(recipient_public_pem)
+        except UnsupportedAlgorithm as exc:
+            raise ValueError("La clave pública del destinatario no es válida") from exc
         if not isinstance(recipient_public_key, rsa.RSAPublicKey):
             raise ValueError("La clave pública del destinatario no es RSA")
         if recipient_public_key.key_size <2048:
             raise ValueError("La clave RSA es demasiado pequeña")
+
+        #Se generan session key y iv.
+        #(después de validar la clave: si la validación falla no queda ninguna
+        #clave de sesión en memoria sin borrar)
+        session_key=bytearray(secrets.token_bytes(AES_KEY_BYTES))
+        iv=secrets.token_bytes(GCM_NONCE_BYTES)
 
         try:
             #AESGCM acepta el bytearray directamente (no hace falta copiarlo)

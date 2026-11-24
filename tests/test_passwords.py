@@ -1,9 +1,5 @@
 """
-test_passwords.py — Pruebas de crypto/passwords.py.          [ESQUELETO: ALUMNOS]
-
-Cada prueba tiene ya su NOMBRE y una DESCRIPCIÓN de lo que debe demostrar.
-Vosotros escribís el cuerpo (Preparar / Actuar / Comprobar) y borráis la
-línea ``pytest.skip(...)``. Mirad tests/test_storage.py como ejemplo.
+test_passwords.py — Pruebas de crypto/passwords.py.
 
 Relación con el enunciado: "pruebas negativas ... clave o contraseña
 incorrecta" y "se valorarán especialmente las pruebas que demuestren que la
@@ -19,9 +15,7 @@ import pytest
 from argon2.low_level import Type, hash_secret_raw
 
 from securemail import config
-from securemail.crypto.passwords import hash_password, verify_password
-
-TODO = "TODO (alumnos): implementar esta prueba"
+from securemail.crypto.passwords import dummy_phc, hash_password, verify_password
 
 #: Contraseña de prueba (cumple la política de la carcasa, aunque aquí se
 #: llama directamente a ``hash_password`` y esa política no interviene).
@@ -42,7 +36,7 @@ def _b64_decode_unpadded(text: str) -> bytes:
 # ------------------------------------------------------------------- positivas
 def test_hash_has_phc_format() -> None:
     """``hash_password`` devuelve una cadena PHC con algoritmo, versión,
-    parámetros, sal y hash (comprobad cada parte, no solo el prefijo)."""
+    parámetros, sal y hash (se comprueba cada parte, no solo el prefijo)."""
     # Actuar
     phc = hash_password(PASSWORD)
 
@@ -87,7 +81,7 @@ def test_correct_password_verifies() -> None:
 
 def test_salt_is_unique_per_user() -> None:
     """La MISMA contraseña hasheada dos veces produce cadenas PHC distintas
-    (sales distintas). Comprobad además el TAMAÑO de la sal."""
+    (sales distintas), y la sal tiene el TAMAÑO configurado."""
     # Actuar: misma contraseña, dos veces (equivale a dos usuarios que la repiten)
     phc_1 = hash_password(PASSWORD)
     phc_2 = hash_password(PASSWORD)
@@ -146,7 +140,7 @@ def test_tampered_phc_rejected() -> None:
 
 def test_parameters_cannot_be_downgraded() -> None:
     """Una cadena PHC con parámetros MÁS DÉBILES que los configurados (p. ej.
-    t=1, m=8) no se acepta. ¿Por qué esto importa si roban y modifican la BD?"""
+    t=1, m=8) no se acepta (ataque de degradación de parámetros)."""
     # Un atacante con acceso a la BD sustituye la PHC por otra con parámetros
     # BARATOS pero con el hash CORRECTO de la contraseña: si se aceptara, los
     # intentos de fuerza bruta contra ese usuario costarían una fracción.
@@ -158,6 +152,43 @@ def test_parameters_cannot_be_downgraded() -> None:
         weak = (f"$argon2id$v=19$m={memory},t={time_cost},p=1$"
                 f"{base64.b64encode(salt).decode().rstrip('=')}${base64.b64encode(digest).decode().rstrip('=')}")
         assert verify_password(PASSWORD, weak) is False, weak
+
+
+def test_excessive_parameters_rejected_without_hashing(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Anti-DoS: una PHC con coste enorme (memoria, iteraciones o hilos por
+    encima del techo) se rechaza SIN llegar a ejecutar Argon2."""
+    from securemail.crypto import passwords as passwords_module
+
+    salt, digest = PHC_PATTERN.match(hash_password(PASSWORD)).groups()[3:]
+
+    def must_not_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("se ejecutó Argon2 con parámetros fuera de rango")
+
+    monkeypatch.setattr(passwords_module, "hash_secret_raw", must_not_run)
+    m, t, p = config.ARGON2_MEMORY_COST_KIB, config.ARGON2_TIME_COST, config.ARGON2_PARALLELISM
+    for memory, time_cost, parallelism in ((m * 64, t, p), (m, t * 100, p), (m, t, 64), (m, t, 0)):
+        expensive = f"$argon2id$v=19$m={memory},t={time_cost},p={parallelism}${salt}${digest}"
+        assert verify_password(PASSWORD, expensive) is False, expensive
+
+
+def test_phc_with_prefix_rejected() -> None:
+    """Texto antes del primer ``$`` hace la cadena inválida, aunque el resto sea correcto."""
+    phc = hash_password(PASSWORD)
+    assert verify_password(PASSWORD, "basura" + phc) is False
+
+
+def test_dummy_phc_is_stable_and_never_verifies() -> None:
+    """La PHC señuelo (usuarios inexistentes) es válida, siempre la MISMA (un
+    solo Argon2 por login, sin diferencia de tiempo) y no verifica ninguna
+    contraseña."""
+    first = dummy_phc()
+    assert dummy_phc() is first
+    match = PHC_PATTERN.match(first)
+    assert match is not None
+    assert int(match.group(1)) == config.ARGON2_MEMORY_COST_KIB
+    assert int(match.group(2)) == config.ARGON2_TIME_COST
+    for candidate in (PASSWORD, "", "password"):
+        assert verify_password(candidate, first) is False
 
 
 def test_login_fails_safely_for_unknown_user(app) -> None:  # type: ignore[no-untyped-def]

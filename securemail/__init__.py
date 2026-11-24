@@ -4,7 +4,7 @@ securemail — Plataforma de Mensajería y Correo Seguro Corporativo.
 Estructura del paquete (separación entre aplicación y criptografía):
 
     securemail/
-      config.py      parámetros (los criptográficos son TODO de los alumnos)
+      config.py      parámetros (los criptográficos, elegidos por los alumnos)
       crypto/        ZONA DEL ALUMNO: todas las operaciones criptográficas
       core/          CARCASA: lógica de aplicación, BD, logs, orquestación
       web/           CARCASA: interfaz web Flask

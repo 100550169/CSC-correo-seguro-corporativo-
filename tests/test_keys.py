@@ -3,9 +3,6 @@ test_keys.py — Pruebas de crypto/keys.py.
 
 Criterio de la rúbrica: "Generación, almacenamiento y gestión de
 claves/IVs/nonces" (2 puntos).
-
-La prueba que depende de ``validate_public_key_pem`` (fase 6) sigue
-marcada como pendiente hasta que esa función exista.
 """
 
 from __future__ import annotations
@@ -14,13 +11,20 @@ import sqlite3
 
 import pytest
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed25519, rsa, x25519
 
 from securemail import config
 from securemail.crypto import keys
 from securemail.crypto.exceptions import KeyProtectionError
 
 PASSWORD = "Contrasena-Claves-2026!"
+PASSPHRASE = "Copia-Seguridad-2026!"
+
+
+def _public_pem(private_key) -> bytes:  # type: ignore[no-untyped-def]
+    return private_key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
 
 
 # ------------------------------------------------------------------- positivas
@@ -73,7 +77,50 @@ def test_fingerprint_is_stable_and_formatted(enc_keys, sig_keys) -> None:  # typ
     assert fingerprint != keys.public_key_fingerprint(sig_keys[1])
 
 
+def test_validate_accepts_own_key_types(enc_keys, sig_keys) -> None:  # type: ignore[no-untyped-def]
+    """Las claves públicas que genera la aplicación (RSA-3072 y Ed25519) se aceptan."""
+    assert keys.validate_public_key_pem(enc_keys[1]) == f"RSA {config.RSA_KEY_BITS} bits"
+    assert "ED25519" in keys.validate_public_key_pem(sig_keys[1]).upper()
+
+
+def test_export_produces_encrypted_pkcs8(enc_keys, sig_keys) -> None:  # type: ignore[no-untyped-def]
+    """La exportación da un PEM PKCS#8 CIFRADO que, con la passphrase, vuelve a
+    ser exactamente la misma clave privada."""
+    for private_pem in (sig_keys[0], enc_keys[0]):
+        exported = keys.export_private_key_pem(bytearray(private_pem), PASSPHRASE)
+        assert exported.startswith(b"-----BEGIN ENCRYPTED PRIVATE KEY-----")
+        assert private_pem not in exported
+        restored = serialization.load_pem_private_key(exported, password=PASSPHRASE.encode())
+        assert restored.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        ) == private_pem
+
+
 # ------------------------------------------------------------------- negativas
+def test_exported_key_needs_the_passphrase(sig_keys) -> None:  # type: ignore[no-untyped-def]
+    """El PEM exportado no se abre sin passphrase ni con una passphrase distinta."""
+    exported = keys.export_private_key_pem(sig_keys[0], PASSPHRASE)
+    with pytest.raises(TypeError):  # cifrado y no se dio contraseña
+        serialization.load_pem_private_key(exported, password=None)
+    with pytest.raises(ValueError):
+        serialization.load_pem_private_key(exported, password=b"otra-passphrase")
+
+
+def test_export_rejects_empty_passphrase(sig_keys) -> None:  # type: ignore[no-untyped-def]
+    """Nunca se exporta una clave privada con passphrase vacía o solo espacios."""
+    for passphrase in ("", "   "):
+        with pytest.raises(ValueError):
+            keys.export_private_key_pem(sig_keys[0], passphrase)
+
+
+def test_fingerprint_rejects_invalid_pem(unsupported_curve_pem) -> None:  # type: ignore[no-untyped-def]
+    """Un PEM inválido o de un algoritmo no soportado da ``ValueError`` (la
+    web lo muestra como clave rechazada, no como error 500)."""
+    for pem in (b"no es un PEM", b"", unsupported_curve_pem):
+        with pytest.raises(ValueError):
+            keys.public_key_fingerprint(pem)
+
+
 def test_protected_key_is_not_plaintext(enc_keys) -> None:  # type: ignore[no-untyped-def]
     """Los bytes protegidos NO contienen el PEM en claro ni la cabecera
     ``PRIVATE KEY`` sin cifrar."""
@@ -116,14 +163,35 @@ def test_protect_rejects_non_pem() -> None:
         keys.protect_private_key(b"no soy una clave", PASSWORD)
 
 
-@pytest.mark.skip(reason="Fase 6 pendiente: validate_public_key_pem aún no está implementada")
 def test_weak_public_key_rejected() -> None:
     """``validate_public_key_pem`` rechaza una clave RSA de 1024 bits."""
-    weak = rsa.generate_private_key(65537, 1024).public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
+    weak = _public_pem(rsa.generate_private_key(65537, 1024))
     with pytest.raises(ValueError):
         keys.validate_public_key_pem(weak)
+
+
+@pytest.mark.parametrize(
+    "make_pem",
+    [
+        lambda: _public_pem(ec.generate_private_key(ec.SECP256R1())),   # algoritmo no aceptado
+        lambda: _public_pem(dsa.generate_private_key(2048)),             # algoritmo no aceptado
+        lambda: _public_pem(x25519.X25519PrivateKey.generate()),         # sirve para acuerdo, no para esto
+        lambda: b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",  # PEM corrupto
+        lambda: b"texto cualquiera",
+    ],
+    ids=["ec-p256", "dsa", "x25519", "pem-corrupto", "basura"],
+)
+def test_validate_rejects_other_keys(make_pem) -> None:  # type: ignore[no-untyped-def]
+    """Solo se aceptan RSA >= 2048 y Ed25519; cualquier otra cosa -> ``ValueError``."""
+    with pytest.raises(ValueError):
+        keys.validate_public_key_pem(make_pem())
+
+
+def test_validate_rejects_unsupported_algorithm(unsupported_curve_pem) -> None:  # type: ignore[no-untyped-def]
+    """Una clave que la librería no sabe cargar (``UnsupportedAlgorithm``)
+    también acaba en ``ValueError``, no en una excepción inesperada."""
+    with pytest.raises(ValueError):
+        keys.validate_public_key_pem(unsupported_curve_pem)
 
 
 def test_database_contains_no_plaintext_private_keys(client, storage) -> None:  # type: ignore[no-untyped-def]

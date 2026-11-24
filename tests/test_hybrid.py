@@ -150,6 +150,34 @@ def test_cannot_encrypt_for_a_signing_key(crypto, sig_keys, sample_message) -> N
         crypto.encrypt_hybrid_message(sample_message, sig_keys[1], b"meta")
 
 
+def test_cannot_encrypt_for_weak_or_invalid_key(crypto, sample_message, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """RSA < 2048 bits o un PEM inválido -> ``ValueError`` ANTES de generar
+    ninguna clave de sesión (no queda material secreto sin borrar)."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    weak = rsa.generate_private_key(65537, 1024).public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+    def must_not_be_called(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("se generó una clave de sesión para una clave de destino no válida")
+
+    monkeypatch.setattr(service_module.secrets, "token_bytes", must_not_be_called)
+    for pem in (weak, b"no es un PEM"):
+        with pytest.raises(ValueError):
+            crypto.encrypt_hybrid_message(sample_message, pem, b"meta")
+
+
+def test_garbage_private_key_fails_safely(crypto, build_package, sample_message) -> None:  # type: ignore[no-untyped-def]
+    """Una clave privada corrupta al descifrar -> ``IntegrityError`` genérico,
+    nunca una excepción de la librería."""
+    package, aad = build_package(sample_message)
+    for private_pem in (bytearray(b"basura"), bytearray()):
+        with pytest.raises(IntegrityError):
+            crypto.decrypt_hybrid_message(package, private_pem, aad)
+
+
 def test_malformed_lengths_rejected(crypto, enc_keys, build_package, sample_message, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """Un IV de longitud incorrecta o un tag truncado -> ``MalformedPackageError``
     ANTES de usar la clave privada (se prueba haciendo que usar OAEP falle)."""

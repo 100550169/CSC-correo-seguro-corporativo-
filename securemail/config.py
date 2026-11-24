@@ -7,11 +7,10 @@ repartidos por el código. Hay dos tipos de parámetros:
 1. Parámetros de la CARCASA (rutas, límites de tamaño, modo maqueta...).
    Ya están rellenos.
 
-2. Parámetros CRIPTOGRÁFICOS. Están marcados con "TODO (alumnos)". Debéis
-   decidir sus valores, usarlos desde securemail/crypto/ y JUSTIFICARLOS en la
-   memoria (la rúbrica puntúa la "elección correcta de algoritmos, modos y
-   parámetros"). Los valores ``None`` hacen que, si se usan sin rellenar,
-   el fallo sea evidente en lugar de silencioso.
+2. Parámetros CRIPTOGRÁFICOS (al final del fichero). Los eligieron los
+   alumnos, se usan desde securemail/crypto/ y se justifican en la memoria
+   (la rúbrica puntúa la "elección correcta de algoritmos, modos y
+   parámetros"): Argon2id, AES-256-GCM, RSA-3072 y tamaños de sal y nonce.
 """
 
 from __future__ import annotations
@@ -62,7 +61,7 @@ MAX_SUBJECT_CHARS: int = 200
 USERNAME_PATTERN: str = r"^[a-z0-9._-]{3,32}$"
 
 #: Longitud mínima de contraseña que exige la carcasa (validación de entrada,
-#: NO criptografía). Podéis endurecerla.
+#: NO criptografía).
 MIN_PASSWORD_LENGTH: int = 12
 
 #: Protección básica contra fuerza bruta en el login (lo gestiona la carcasa).

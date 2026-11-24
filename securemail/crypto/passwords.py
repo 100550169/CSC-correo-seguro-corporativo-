@@ -67,7 +67,8 @@ def verify_password(password: str, stored_phc: str) -> bool:
     #Divide con "$" las distintas partes de la phc y comprueba que estan las 6 partes que debe haber.
     parts=stored_phc.split("$")
     
-    if len(parts)!=6:
+    #(parts[0] debe estar vacío: la cadena PHC empieza por "$")
+    if len(parts)!=6 or parts[0]!="":
         return False
     #Si las partes 1 y dos no coinciden con los valores que deberian, devuelve False. 
     if parts[1]!="argon2id":

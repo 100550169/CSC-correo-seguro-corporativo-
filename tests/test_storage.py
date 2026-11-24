@@ -7,9 +7,9 @@ Este fichero está COMPLETO y sirve de EJEMPLO de cómo escribir pruebas:
     * Las pruebas NEGATIVAS usan ``pytest.raises(...)`` para comprobar que
       algo falla de la forma esperada.
 
-Ninguna de estas pruebas usa criptografía; las de criptografía las
-escribís vosotros en test_passwords.py, test_keys.py, test_hybrid.py y
-test_signatures.py siguiendo este mismo estilo.
+Ninguna de estas pruebas usa criptografía; las de criptografía están en
+test_passwords.py, test_keys.py, test_hybrid.py, test_signatures.py y
+test_memory.py, con este mismo estilo.
 """
 
 from __future__ import annotations

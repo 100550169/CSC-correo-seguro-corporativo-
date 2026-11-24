@@ -32,30 +32,21 @@ Quién llama a estas funciones: ``core/user_manager.py`` (registro/login) y
 """
 
 from __future__ import annotations
-<<<<<<< HEAD
-from securemail.config import RSA_KEY_BITS,RSA_PUBLIC_EXPONENT
-=======
 import secrets
 from securemail.config import (
     RSA_KEY_BITS, RSA_PUBLIC_EXPONENT,
     AES_KEY_BYTES, GCM_NONCE_BYTES, GCM_TAG_BYTES, PRIVATE_KEY_SALT_BYTES,
     ARGON2_TIME_COST, ARGON2_MEMORY_COST_KIB, ARGON2_PARALLELISM,
 )
->>>>>>> 30ed6ab1afd1dcab0da480ad28f2d7ab6fb293fc
 from securemail.core.audit import log_crypto
 from securemail.crypto.exceptions import KeyProtectionError
 from securemail.crypto.memory import zeroize
 
-<<<<<<< HEAD
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-
-=======
 from argon2.low_level import hash_secret_raw, Type
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
->>>>>>> 30ed6ab1afd1dcab0da480ad28f2d7ab6fb293fc
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import load_pem_private_key,load_pem_public_key
 from cryptography.hazmat.primitives import hashes
@@ -67,10 +58,7 @@ def generate_encryption_keypair() -> tuple[bytes, bytes]:
     """Genera el par de claves para CIFRADO (envoltura de la clave de sesión)."""
 
     #Se crean las claves y se serializan.
-<<<<<<< HEAD
-=======
     #exponente y tamaño salen de config (sin números mágicos)
->>>>>>> 30ed6ab1afd1dcab0da480ad28f2d7ab6fb293fc
     private_key = rsa.generate_private_key(RSA_PUBLIC_EXPONENT, RSA_KEY_BITS)
     public_key= private_key.public_key()
 
@@ -160,7 +148,7 @@ def protect_private_key(private_pem: bytes, password: str) -> bytes:
     #cifrar antes de protegerla (si no, se guardaría basura en la BD)
     try:
         load_pem_private_key(bytes(private_pem), password=None)
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         raise KeyProtectionError("La clave privada no es un PEM válido.") from exc
 
     #sal y nonce NUEVOS con CSPRNG en cada llamada: dos claves (o la misma
@@ -225,9 +213,18 @@ def unprotect_private_key(protected: bytes, password: str) -> bytearray:
 # 3. Utilidades sobre claves públicas (directorio de empleados)
 # =============================================================================
 def public_key_fingerprint(public_pem: bytes) -> str:
-    """Huella (fingerprint) de una clave pública, para mostrarla en la UI."""
+    """Huella (fingerprint) de una clave pública, para mostrarla en la UI.
+
+    Raises:
+        ValueError: si el PEM no es una clave pública que la librería pueda leer.
+    """
     # Obtenemos la clave pública del PEM
-    public_key = load_pem_public_key(public_pem)
+    #(UnsupportedAlgorithm no hereda de ValueError: se convierte para que la
+    #web lo trate como "clave no válida" y no como un error 500)
+    try:
+        public_key = load_pem_public_key(public_pem)
+    except UnsupportedAlgorithm as exc:
+        raise ValueError("Tipo de clave no soportado.") from exc
     # Obtenemos los bytes del objeto de la clave en formato DEr
     public_der = public_key.public_bytes(serialization.Encoding.DER,
     # Creamos instancia de hash y calculamos hash de
@@ -254,18 +251,19 @@ def validate_public_key_pem(public_pem: bytes) -> str:
 
     Raises:
         ValueError: si no es una clave pública válida o es de un tipo/tamaño
-            que no aceptáis (p. ej. RSA < 2048 bits).
-
-    QUÉ HAY QUE HACER
-        Cargar el PEM con la librería y comprobar tipo y tamaño. Nunca
-        aceptéis claves débiles aunque el PEM sea sintácticamente correcto.
+            no aceptado (solo RSA >= 2048 bits y Ed25519).
     """
     # Si hubiese un error al decodificar devolvería valueerror
-    # No hay que hacer nada adicional. 
-    key = load_pem_public_key(public_pem)
+    # No hay que hacer nada adicional.
+    #(salvo UnsupportedAlgorithm, p. ej. una curva EC que la librería no
+    #conoce: no hereda de ValueError y se convierte aquí)
+    try:
+        key = load_pem_public_key(public_pem)
+    except UnsupportedAlgorithm as exc:
+        raise ValueError("Algoritmo criptográfico no soportado.") from exc
     if isinstance(key, rsa.RSAPublicKey):
         if key.key_size<2048:
-            raise ValueError("Longitud de cla ve RSA demasiado baja.")
+            raise ValueError("Longitud de clave RSA demasiado baja.")
         return f"RSA {key.key_size} bits"
     elif isinstance(key, Ed25519PublicKey):
         return "Clave pública ED25519."
@@ -278,11 +276,10 @@ def export_private_key_pem(private_pem: bytes | bytearray, passphrase: str) -> b
     """Exporta una clave privada como PEM PKCS#8 CIFRADO con una passphrase.
 
     Lo usa la pantalla "Claves" para que el empleado haga una copia de
-    seguridad. La exportación nunca debe producir un PEM sin cifrar.
+    seguridad. Nunca produce un PEM sin cifrar.
 
-    QUÉ HAY QUE HACER
-        Cargar la clave privada y volver a serializarla a PKCS#8 cifrado con la
-        passphrase indicada. Registrad en el log que se exportó (no el PEM).
+    Raises:
+        ValueError: passphrase vacía o PEM de entrada no válido.
     """
     if not passphrase or not passphrase.strip():
         raise ValueError("Contraseña vacía.")
@@ -303,6 +300,8 @@ def export_private_key_pem(private_pem: bytes | bytearray, passphrase: str) -> b
     # hago log de los datos
     log_crypto("CLAVES",
                "Clave privada exportada correctamente",
-                algorithm="PKCS#8 cifrado con BestAvailableEncryption (actualmente AES-CBC-256 con SCRYPT como KDF).")
+                #(comprobado con cryptography 50: PBES2 con PBKDF2-HMAC-SHA256,
+                #2048 iteraciones, y AES-256-CBC; no usa scrypt)
+                algorithm="PKCS#8 cifrado con BestAvailableEncryption (PBES2: PBKDF2-HMAC-SHA256 + AES-256-CBC)")
     return protected_pem
 
