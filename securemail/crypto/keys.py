@@ -102,7 +102,7 @@ def generate_signing_keypair() -> tuple[bytes, bytes]:
     log_crypto("CLAVES",
                "Claves de firma Ed25519 generadas",
                 algorithm="Ed25519",
-                key_bits=128)
+                key_bits=256)
 
     return private_bytes, public_bytes
 

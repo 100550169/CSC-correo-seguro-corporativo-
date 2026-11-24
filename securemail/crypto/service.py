@@ -47,11 +47,7 @@ from cryptography.hazmat.primitives.asymmetric import padding,rsa
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature, InvalidTag, UnsupportedAlgorithm
-from securemail.crypto.exceptions import (
-    IntegrityError,
-    MalformedPackageError,
-    SignatureError,
-)
+from securemail.crypto.exceptions import IntegrityError, MalformedPackageError
 
 
 # Etiqueta fija delante de los datos firmados ("separación de dominio"):

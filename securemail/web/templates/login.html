@@ -25,7 +25,7 @@
     {% if preview_enabled %}
     <div class="preview-box">
       <h2>Modo maqueta</h2>
-      <p class="muted small">Recorre todas las pantallas con correos de ejemplo mientras implementáis la criptografía. Desactívalo en <code>config.py</code> para la entrega.</p>
+      <p class="muted small">Recorre todas las pantallas con correos de ejemplo, sin crear una cuenta.</p>
       <form method="post" action="{{ url_for('web.preview') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-ghost btn-small">Entrar como invitado</button>
