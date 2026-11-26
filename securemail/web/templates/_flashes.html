@@ -1,0 +1,15 @@
+{# Avisos de una sola vez (flash). Los de éxito se cierran solos (ui.js). #}
+{% from "_icons.html" import icon %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flashes">
+    {% for category, text in messages %}
+      <div class="flash flash-{{ category }}" role="status" data-flash="{{ category }}">
+        {{ icon({"success": "check", "error": "alert"}.get(category, "info")) }}
+        <span class="flash-text">{{ text }}</span>
+        <button type="button" class="flash-close" aria-label="Cerrar aviso" hidden>{{ icon("x") }}</button>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}

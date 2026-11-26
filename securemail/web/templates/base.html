@@ -1,10 +1,9 @@
 {# =========================================================================
-   base.html — Plantilla común a todas las pantallas.
-   * Con sesión: barra lateral (marca, navegación, usuario) + contenido +
-     consola de auditoría fija abajo (la rellena console.js).
-   * Sin sesión (login / registro): la página ocupa toda la pantalla.
-   * ui.js añade las microinteracciones (estado "trabajando", copiar huella,
-     mostrar contraseña, cerrar avisos). Todo funciona también sin JavaScript.
+   base.html — Marco común a todas las pantallas.
+   * Con sesión: barra superior (marca, modo auditoría, cuenta), navegación
+     lateral de cliente de correo y contenido. La consola del log solo se ve
+     en "modo auditoría" (audit-mode.js), pensado para la demostración.
+   * Sin sesión (acceso y registro): una tarjeta centrada.
    Jinja escapa automáticamente todo lo que se imprime con {{ ... }}, lo que
    evita que el contenido de un correo pueda inyectar HTML/JS (XSS).
    La CSP solo permite CSS/JS servidos por la app: por eso no hay estilos ni
@@ -12,64 +11,70 @@
    ========================================================================= #}
 {% from "_icons.html" import icon %}
 {%- set nav_items = [
-    ("web.compose", "Redactar", "nav-compose"),
-    ("web.inbox", "Bandeja de entrada", ""),
-    ("web.sent", "Enviados", ""),
-    ("web.keys_page", "Claves", ""),
+    ("web.inbox", "Bandeja de entrada", "inbox"),
+    ("web.sent", "Enviados", "send"),
+    ("web.keys_page", "Claves", "key"),
 ] -%}
 <!doctype html>
-<html lang="es">
+<html lang="es" data-audit="off">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Correo Seguro{% endblock %} · Correo Seguro Corporativo</title>
+  <title>{% block title %}Correo Seguro{% endblock %} · CSC</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/audit-mode.js') }}"></script>
 </head>
-<body class="{{ '' if current_user else 'no-console' }}">
-  <div class="shell">
-    {% if current_user %}
-    <aside class="sidebar">
-      <a class="brand" href="{{ url_for('web.inbox') }}">
-        <strong>Correo Seguro</strong>
-        <span>Corporativo</span>
-      </a>
-      <nav class="nav" aria-label="Principal">
-        {% for endpoint, label, cls in nav_items %}
-          <a href="{{ url_for(endpoint) }}" class="{{ cls }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
-      <div class="user">
-        <span class="user-name">{{ current_user }}</span>
-        <span class="user-role">{{ 'Modo maqueta (datos de ejemplo)' if is_preview else 'Sesión con claves desbloqueadas' }}</span>
+<body class="{{ 'is-app' if current_user else 'is-auth' }}">
+  {% if current_user %}
+  <header class="appbar">
+    <a class="appbar-brand" href="{{ url_for('web.inbox') }}">
+      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="28" height="28">
+      <span>Correo Seguro</span>
+    </a>
+    <div class="appbar-tools">
+      <button type="button" class="audit-switch" id="audit-switch" aria-pressed="false"
+              title="Muestra el log criptográfico y la simulación de ataques">
+        <span class="switch" aria-hidden="true"></span>Modo auditoría
+      </button>
+      <div class="account">
+        <span class="avatar" aria-hidden="true">{{ current_user[:1]|upper }}</span>
+        <span class="account-text">
+          <span class="account-name">{{ current_user }}</span>
+          <span class="account-role">{{ 'Datos de ejemplo' if is_preview else 'Claves desbloqueadas' }}</span>
+        </span>
         <form method="post" action="{{ url_for('web.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-ghost btn-small">Cerrar sesión</button>
+          <button type="submit" class="btn btn-quiet btn-small">Salir</button>
         </form>
       </div>
-    </aside>
-    {% endif %}
+    </div>
+  </header>
 
-    <main class="content">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div class="flashes">
-          {% for category, text in messages %}
-            <div class="flash flash-{{ category }}" role="status" data-flash="{{ category }}">
-              <span class="flash-text">{{ text }}</span>
-              <button type="button" class="flash-close" aria-label="Cerrar aviso" hidden>{{ icon("x") }}</button>
-            </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      {% endwith %}
+  <div class="layout">
+    <nav class="sidenav" aria-label="Principal">
+      <a href="{{ url_for('web.compose') }}" class="btn btn-primary btn-compose"
+         {% if request.endpoint == 'web.compose' %}aria-current="page"{% endif %}>{{ icon("pen") }}Redactar</a>
+      <ul>
+        {% for endpoint, label, ico in nav_items %}
+          <li><a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint or (endpoint == 'web.inbox' and request.endpoint == 'web.view_message') %}aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a></li>
+        {% endfor %}
+      </ul>
+      <p class="sidenav-note">{{ icon("lock") }}Cifrado de extremo a extremo</p>
+    </nav>
+  {% endif %}
+
+    <main class="{{ 'main' if current_user else 'auth-page' }}">
+      {% include "_flashes.html" %}
       {% block content %}{% endblock %}
     </main>
-  </div>
 
   {% if current_user %}
-  <section class="console" aria-label="Consola de auditoría criptográfica">
+  </div>
+
+  <section class="console audit-only" aria-label="Log de auditoría criptográfica">
     <div class="console-head">
-      <span class="console-title">Auditoría criptográfica</span>
+      <span class="console-title">{{ icon("activity") }}Log de auditoría</span>
       <span class="console-count" id="console-count" aria-label="Entradas mostradas">0</span>
       <button type="button" class="console-toggle" id="console-toggle" aria-expanded="true">{{ icon("chevron-down") }}<span>Ocultar</span></button>
     </div>

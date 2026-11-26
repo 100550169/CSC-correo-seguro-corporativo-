@@ -1,10 +1,9 @@
 /*
- * console.js — Consola de auditoría en tiempo real.
+ * console.js — Consola del log de auditoría (solo en modo auditoría).
  *
- * Cada segundo pide a /api/logs las entradas nuevas (las que tienen un
- * número de secuencia mayor que la última mostrada) y las añade al panel.
- * Las líneas nuevas aparecen con un breve destello (clase .is-new); la
- * primera carga no se anima para no "parpadear" todo el historial.
+ * Mientras el modo auditoría está activo, cada segundo pide a /api/logs las
+ * entradas nuevas y las añade al panel. Con el modo desactivado la consola
+ * está oculta y deja de consultar el servidor.
  *
  * Seguridad: el texto se inserta con textContent (nunca innerHTML), de modo
  * que aunque una entrada contuviera etiquetas HTML no se interpretarían.
@@ -15,32 +14,32 @@
   const body = document.getElementById("console-body");
   const toggle = document.getElementById("console-toggle");
   const counter = document.getElementById("console-count");
-  const console_ = document.querySelector(".console");
-  if (!body || !toggle || !console_) return;
+  const panel = document.querySelector(".console");
+  if (!body || !toggle || !panel) return;
 
   const toggleLabel = toggle.querySelector("span") || toggle;
+  const MAX_LINES = 300;
   let lastSeq = 0;
   let firstLoad = true;
-  const MAX_LINES = 300;
+  let timer = null;
 
-  function render() {
-    const hidden = console_.classList.contains("console-collapsed");
-    toggleLabel.textContent = hidden ? "Mostrar" : "Ocultar";
-    toggle.setAttribute("aria-expanded", String(!hidden));
+  function renderToggle() {
+    const collapsed = panel.classList.contains("is-collapsed");
+    toggleLabel.textContent = collapsed ? "Mostrar" : "Ocultar";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
   }
 
-  // Recordar si el usuario ocultó la consola (preferencia local, opcional).
   try {
-    if (localStorage.getItem("console-hidden") === "1") console_.classList.add("console-collapsed");
-  } catch (e) { /* almacenamiento no disponible: se ignora */ }
-  render();
+    if (localStorage.getItem("console-hidden") === "1") panel.classList.add("is-collapsed");
+  } catch (e) { /* almacenamiento no disponible */ }
+  renderToggle();
 
   toggle.addEventListener("click", function () {
-    console_.classList.toggle("console-collapsed");
-    const hidden = console_.classList.contains("console-collapsed");
-    try { localStorage.setItem("console-hidden", hidden ? "1" : "0"); } catch (e) { /* ignorar */ }
-    render();
-    if (!hidden) body.scrollTop = body.scrollHeight;
+    panel.classList.toggle("is-collapsed");
+    const collapsed = panel.classList.contains("is-collapsed");
+    try { localStorage.setItem("console-hidden", collapsed ? "1" : "0"); } catch (e) { /* ignorar */ }
+    renderToggle();
+    if (!collapsed) body.scrollTop = body.scrollHeight;
   });
 
   function addLine(entry, animate) {
@@ -66,7 +65,24 @@
         firstLoad = false;
       }
     } catch (e) { /* servidor caído momentáneamente: se reintenta */ }
-    setTimeout(poll, 1000);
+    if (timer !== null) timer = setTimeout(poll, 1000);
   }
-  poll();
+
+  function startPolling() {
+    if (timer !== null) return;
+    timer = 0;
+    poll();
+  }
+
+  function stopPolling() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  const audit = window.CSCAudit;
+  if (!audit) { startPolling(); return; }   // sin el módulo, se comporta como antes
+  if (audit.getAuditMode() === "on") startPolling();
+  audit.onAuditModeChange(function (mode) {
+    if (mode === "on") startPolling(); else stopPolling();
+  });
 })();

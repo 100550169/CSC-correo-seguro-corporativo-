@@ -166,7 +166,7 @@
    * 5. Bandeja: toda la fila abre el correo (el enlace real está en el
    *    asunto; esto solo amplía la zona de clic con el ratón).
    * ------------------------------------------------------------------ */
-  document.querySelectorAll("tr[data-href]").forEach(function (row) {
+  document.querySelectorAll("[data-href]").forEach(function (row) {
     row.addEventListener("click", function (ev) {
       if (ev.target.closest("a")) return;          // el enlace ya navega solo
       if (window.getSelection().toString()) return; // no romper la selección de texto

@@ -1,0 +1,39 @@
+{# =========================================================================
+   _security.html — Indicador de seguridad de un correo (solo presentación).
+   Inspirado en los candados de Proton Mail: un candado discreto junto al
+   mensaje cuyo color indica el resultado, y un panel desplegable con los
+   detalles. Usa solo los datos que ya entrega routes.py (SecurityStatus).
+
+     lock_badge(state)          -> candado pequeño para la lista de correos
+     security_details(status)   -> candado + texto + panel <details> del visor
+   ========================================================================= #}
+{% from "_icons.html" import icon %}
+
+{% macro lock_badge(state="e2ee", title="Cifrado de extremo a extremo") -%}
+{%- set name = {"ok": "lock-check", "alert": "lock-x", "pending": "lock-clock"}.get(state, "lock") -%}
+<span class="lock lock-{{ state }}" title="{{ title }}">{{ icon(name) }}<span class="visually-hidden">{{ title }}</span></span>
+{%- endmacro %}
+
+{% macro security_details(status) -%}
+{%- set texts = {
+    "ok":      ("Mensaje íntegro y remitente verificado", "El cuerpo y los metadatos no se han modificado y la firma corresponde al remitente."),
+    "alert":   ("Mensaje rechazado", "La comprobación criptográfica ha fallado, así que el contenido no se muestra."),
+    "pending": ("Verificación no disponible", "Falta una función criptográfica para poder comprobar este mensaje."),
+} -%}
+{%- set title, explanation = texts.get(status.state, texts["pending"]) -%}
+<details class="security security-{{ status.state }}">
+  <summary>
+    {{ lock_badge(status.state, title) }}
+    <span class="security-title">{{ title }}</span>
+    <span class="security-more">Detalles{{ icon("chevron-down") }}</span>
+  </summary>
+  <div class="security-panel">
+    <p>{{ explanation }}</p>
+    <dl>
+      <dt>Integridad (AEAD)</dt><dd>{{ status.integrity_label }}</dd>
+      <dt>Firma digital</dt><dd>{{ status.signature_label }}</dd>
+      {% for k, v in status.details.items() %}<dt>{{ k }}</dt><dd class="mono">{{ v }}</dd>{% endfor %}
+    </dl>
+  </div>
+</details>
+{%- endmacro %}

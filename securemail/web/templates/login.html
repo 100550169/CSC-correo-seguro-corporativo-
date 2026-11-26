@@ -1,37 +1,34 @@
 {# Pantalla de inicio de sesión. El formulario lleva token CSRF.
    data-busy: texto que muestra ui.js en el botón mientras el servidor
-   verifica la contraseña con Argon2id (tarda alrededor de un segundo). #}
+   verifica la contraseña con Argon2id (tarda una fracción de segundo). #}
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
 {% block title %}Iniciar sesión{% endblock %}
 {% block content %}
-<div class="auth">
-  {% include "_auth_side.html" %}
-  <section class="auth-main">
-    <div class="auth-form">
-      <h1>Iniciar sesión</h1>
-      <p>Tus claves privadas se desbloquean con tu contraseña y solo viven en memoria durante la sesión.</p>
-      <form method="post" autocomplete="off" data-busy="Verificando credenciales…">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label for="username">Usuario</label>
-        <input id="username" name="username" value="{{ username }}" required maxlength="32" autofocus autocapitalize="none" spellcheck="false">
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" required maxlength="256">
-        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
-      </form>
-      <p class="auth-foot">¿No tienes cuenta? <a href="{{ url_for('web.register') }}">Crear una cuenta</a></p>
-    </div>
-
-    {% if preview_enabled %}
-    <div class="preview-box">
-      <h2>Modo maqueta</h2>
-      <p class="muted small">Recorre todas las pantallas con correos de ejemplo, sin crear una cuenta.</p>
-      <form method="post" action="{{ url_for('web.preview') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-ghost btn-small">Entrar como invitado</button>
-      </form>
-    </div>
-    {% endif %}
-  </section>
+<div class="auth-card">
+  <div class="auth-brand">
+    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="40" height="40">
+    <span>Correo Seguro</span>
+  </div>
+  <h1>Iniciar sesión</h1>
+  <p class="auth-lead">Tu contraseña desbloquea tus claves privadas durante la sesión.</p>
+  <form method="post" autocomplete="off" data-busy="Verificando…">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Usuario</label>
+    <input id="username" name="username" value="{{ username }}" required maxlength="32" autofocus autocapitalize="none" spellcheck="false">
+    <label for="password">Contraseña</label>
+    <input id="password" name="password" type="password" required maxlength="256">
+    <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+  </form>
+  <p class="auth-foot">¿No tienes cuenta? <a href="{{ url_for('web.register') }}">Crear una cuenta</a></p>
 </div>
+
+{% if preview_enabled %}
+<div class="auth-aside">
+  <form method="post" action="{{ url_for('web.preview') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <span>Modo maqueta: recorre las pantallas con correos de ejemplo, sin crear una cuenta.</span>
+    <button type="submit" class="btn btn-quiet btn-small">Entrar como invitado</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}

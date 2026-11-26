@@ -2,33 +2,31 @@
    El medidor es solo orientativo en el navegador: la política real se
    comprueba en el servidor (UserManager.validate_password_policy). #}
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
-{% block title %}Registro{% endblock %}
+{% block title %}Crear cuenta{% endblock %}
 {% block content %}
-<div class="auth">
-  {% include "_auth_side.html" %}
-  <section class="auth-main">
-    <div class="auth-form">
-      <h1>Crear cuenta</h1>
-      <p>Al registrarte se generan tus claves de cifrado y de firma, protegidas con tu contraseña.</p>
-      <form method="post" autocomplete="off" data-busy="Generando tus claves…">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label for="username">Usuario</label>
-        <input id="username" name="username" value="{{ username }}" required maxlength="32" autocapitalize="none" spellcheck="false"
-               pattern="[a-z0-9._\-]{3,32}" title="3-32 caracteres: minúsculas, números, . _ -" autofocus>
-        <p class="field-hint">De 3 a 32 caracteres: minúsculas, números, punto, guion o guion bajo.</p>
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" required minlength="12" maxlength="256">
-        <div class="meter" id="meter" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-        <div class="meter-bar" id="meter-bar"></div>
-        <p class="field-hint" id="meter-text">Mínimo 12 caracteres y 3 tipos (minúsculas, mayúsculas, números, símbolos).</p>
-        <label for="password_confirm">Repite la contraseña</label>
-        <input id="password_confirm" name="password_confirm" type="password" required maxlength="256">
-        <button type="submit" class="btn btn-primary btn-block">Crear cuenta</button>
-      </form>
-      <p class="auth-foot">¿Ya tienes cuenta? <a href="{{ url_for('web.login') }}">Iniciar sesión</a></p>
-    </div>
-  </section>
+<div class="auth-card">
+  <div class="auth-brand">
+    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="40" height="40">
+    <span>Correo Seguro</span>
+  </div>
+  <h1>Crear cuenta</h1>
+  <p class="auth-lead">Se generarán tus claves de cifrado y de firma, protegidas con tu contraseña.</p>
+  <form method="post" autocomplete="off" data-busy="Generando tus claves…">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Usuario</label>
+    <input id="username" name="username" value="{{ username }}" required maxlength="32" autocapitalize="none" spellcheck="false"
+           pattern="[a-z0-9._\-]{3,32}" title="3-32 caracteres: minúsculas, números, . _ -" autofocus>
+    <p class="field-hint">De 3 a 32 caracteres: minúsculas, números, punto, guion o guion bajo.</p>
+    <label for="password">Contraseña</label>
+    <input id="password" name="password" type="password" required minlength="12" maxlength="256">
+    <div class="meter" id="meter" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="meter-bar" id="meter-bar"></div>
+    <p class="field-hint" id="meter-text">Mínimo 12 caracteres y 3 tipos (minúsculas, mayúsculas, números, símbolos).</p>
+    <label for="password_confirm">Repite la contraseña</label>
+    <input id="password_confirm" name="password_confirm" type="password" required maxlength="256">
+    <button type="submit" class="btn btn-primary btn-block">Crear cuenta</button>
+  </form>
+  <p class="auth-foot">¿Ya tienes cuenta? <a href="{{ url_for('web.login') }}">Iniciar sesión</a></p>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/password.js') }}"></script>{% endblock %}
