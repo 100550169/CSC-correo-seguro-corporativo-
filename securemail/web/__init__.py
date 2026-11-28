@@ -1,1 +1,1 @@
-"""securemail.web — CARCASA: interfaz web Flask (rutas, plantillas y estáticos)."""
+"""securemail.web — interfaz web Flask (rutas, plantillas y estáticos)."""

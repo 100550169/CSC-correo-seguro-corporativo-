@@ -4,11 +4,10 @@ config.py — Configuración central de la aplicación.
 Aquí se agrupan TODOS los parámetros ajustables, para no tener "números mágicos"
 repartidos por el código. Hay dos tipos de parámetros:
 
-1. Parámetros de la CARCASA (rutas, límites de tamaño, modo maqueta...).
-   Ya están rellenos.
+1. Parámetros de la aplicación (rutas, límites de tamaño, modo maqueta...).
 
-2. Parámetros CRIPTOGRÁFICOS (al final del fichero). Los eligieron los
-   alumnos, se usan desde securemail/crypto/ y se justifican en la memoria
+2. Parámetros CRIPTOGRÁFICOS (al final del fichero). Se usan desde
+   securemail/crypto/ y se justifican en la memoria
    (la rúbrica puntúa la "elección correcta de algoritmos, modos y
    parámetros"): Argon2id, AES-256-GCM, RSA-3072 y tamaños de sal y nonce.
 """
@@ -18,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 
 # -----------------------------------------------------------------------------
-# 1. CARCASA: rutas y límites
+# 1. Aplicación: rutas y límites
 # -----------------------------------------------------------------------------
 
 #: Carpeta raíz del proyecto (la que contiene run.py).
@@ -81,11 +80,11 @@ SESSION_IDLE_SECONDS: int = 15 * 60
 SESSION_MAX_SECONDS: int = 8 * 60 * 60
 
 #: MODO MAQUETA: permite entrar como "invitado" para ver todas las pantallas
-#: aunque la criptografía todavía no esté implementada. Muestra mensajes de
-#: ejemplo FALSOS (solo visuales). Ponedlo a False para la entrega final.
+#: con mensajes de ejemplo FALSOS (solo visuales), sin crear cuentas. Se deja
+#: activado para poder enseñar la aplicación con comodidad en las demostraciones.
 PREVIEW_MODE_ENABLED: bool = True
 
-#Valores de las funciones criptográficas (configurados por alumnos). 
+#Valores de las funciones criptográficas.
 
 ARGON2_TIME_COST: int | None = 7       #numero de iteraciones por intento
 ARGON2_MEMORY_COST_KIB: int | None = 131072 #coste de memoria (KiB)

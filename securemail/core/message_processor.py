@@ -1,7 +1,7 @@
 """
 message_processor.py — Orquestador del envío y la recepción de correos.
 
-Es la clase ``MessageProcessor`` del esqueleto de vuestra especificación.
+Es la clase ``MessageProcessor``.
 NO hace criptografía: decide el ORDEN de las operaciones, valida entradas,
 comprueba permisos y traduce las excepciones criptográficas a un estado que
 la interfaz sabe pintar (insignia verde / roja / gris).
@@ -10,22 +10,19 @@ ORDEN DE ENVÍO (send_secure_email)
     1. Validar destinatario, asunto y tamaño del cuerpo.
     2. Construir los metadatos (id único, remitente, destinatario, asunto,
        fecha, algoritmos) y su codificación canónica (AAD).
-    3. crypto.sign_message(cuerpo, AAD, clave_privada_firma)          [alumnos]
-    4. crypto.encrypt_hybrid_message(cuerpo, clave_pública_dest, AAD) [alumnos]
+    3. crypto.sign_message(cuerpo, AAD, clave_privada_firma)
+    4. crypto.encrypt_hybrid_message(cuerpo, clave_pública_dest, AAD)
     5. Guardar el paquete cifrado en la BD.
 
 ORDEN DE RECEPCIÓN (receive_secure_email)
     1. Parsear y validar la ESTRUCTURA del paquete.
     2. crypto.decrypt_hybrid_message(...) -> verifica el TAG AEAD antes de
-       entregar ningún texto claro (Cryptographic Doom Principle) [alumnos]
-    3. crypto.verify_signature(...) sobre el texto recuperado     [alumnos]
+       entregar ningún texto claro (Cryptographic Doom Principle)
+    3. crypto.verify_signature(...) sobre el texto recuperado
     4. Solo si TODO es correcto se devuelve el cuerpo.
 
-Es el orden del esqueleto de vuestra especificación. En GUIA_IMPLEMENTACION.md
-se propone una MEJORA (firma externa sobre el paquete cifrado, verificada
-ANTES de usar la clave privada) que podéis implementar y defender.
-
-Este fichero es CARCASA: ya está completo.
+Mejora posible (ver las limitaciones de la memoria): una firma externa sobre
+el paquete cifrado, verificada ANTES de usar la clave privada.
 """
 
 from __future__ import annotations

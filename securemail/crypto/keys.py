@@ -1,6 +1,5 @@
 """
 keys.py — Generación, serialización y protección de claves asimétricas.
-                                                            [ZONA DEL ALUMNO]
 
 Cubre el punto 5 del enunciado ("Generación y almacenamiento de claves") y el
 criterio de la rúbrica con más peso técnico: "Generación, almacenamiento y

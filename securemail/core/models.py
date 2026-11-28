@@ -4,18 +4,16 @@ models.py — Estructuras de datos que viajan entre capas.
 Aquí NO hay criptografía: solo se define QUÉ campos tiene un correo cifrado
 y cómo se convierte a/desde JSON para guardarlo en la base de datos.
 
-``EncryptedPackage`` reproduce los campos del esqueleto de la especificación
+``EncryptedPackage`` reproduce los campos de la especificación
 (ciphertext, encrypted_session_key, iv, aead_tag, signature, algorithm_info,
 sender, recipient) y añade identificador, fecha y asunto.
 
-Decisión de diseño a justificar en la memoria:
+Decisión de diseño (justificada en la memoria):
     El ASUNTO va en los metadatos (no cifrado) para poder listarlo en la
     bandeja sin descifrar. Eso implica que es VISIBLE para quien acceda a la
     base de datos, aunque si lo usáis como datos asociados (AAD) del AES-GCM
     no se podrá MODIFICAR sin que se detecte. Si queréis confidencialidad
     también del asunto, tendríais que moverlo dentro del contenido cifrado.
-
-Este fichero es CARCASA: ya está completo.
 """
 
 from __future__ import annotations

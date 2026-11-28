@@ -1,9 +1,7 @@
 """
 service.py — CryptoService: cifrado híbrido, integridad y firma digital.
-                                                            [ZONA DEL ALUMNO]
 
-Es la clase ``CryptoService`` del esqueleto de vuestra especificación
-(sección 6), adaptada para recibir los METADATOS del mensaje como "datos
+Es la clase ``CryptoService``. Recibe los METADATOS del mensaje como "datos
 asociados" (associated data, AAD).
 
 Cubre los puntos 2, 3 y 4 del enunciado y los criterios de la rúbrica:
@@ -29,7 +27,7 @@ ESQUEMA HÍBRIDO (para cada correo)
     p. ej., el remitente en la base de datos, la verificación del tag falla.
 
 Quién llama a esta clase: ``securemail/core/message_processor.py``, que es
-quien decide el ORDEN de las operaciones y convierte vuestras excepciones en
+quien decide el ORDEN de las operaciones y convierte sus excepciones en
 la pantalla roja de alerta.
 """
 

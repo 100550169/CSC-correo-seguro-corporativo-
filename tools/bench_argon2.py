@@ -7,9 +7,9 @@ Mide tres indicadores con N verificaciones lanzadas a la vez:
                           (incluye la espera si hay menos núcleos que hilos).
     * Memoria máxima    : pico de memoria RSS del proceso durante el ensayo.
 
-Esta herramienta NO usa vuestras funciones de passwords.py (pueden no existir
-aún): llama directamente a argon2-cffi con los parámetros que le indiquéis.
-Sirve para elegir y justificar parámetros, no para sustituir vuestro código.
+Esta herramienta NO usa las funciones de passwords.py: llama directamente a
+argon2-cffi con los parámetros indicados. Sirve para elegir y justificar
+parámetros, no para sustituir el código.
 
 Uso (con el entorno virtual activado y requirements-dev.txt instalado):
 
@@ -19,8 +19,8 @@ Uso (con el entorno virtual activado y requirements-dev.txt instalado):
 
 Notas de interpretación:
     * Con --rondas 1 y 10 concurrentes solo hay 10 latencias: el P95 coincide
-      prácticamente con la más lenta. Usad --rondas 5 o más (50+ muestras).
-    * Compararéis configuraciones SOLO si se miden en el mismo equipo y con el
+      prácticamente con la más lenta. Conviene usar --rondas 5 o más (50+ muestras).
+    * Las configuraciones se comparan SOLO si se miden en el mismo equipo y con el
       mismo nº de concurrentes y de rondas.
     * Cerrad programas pesados durante el ensayo: la memoria y el tiempo
       dependen de lo que más esté usando el equipo.

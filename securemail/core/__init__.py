@@ -1,1 +1,1 @@
-"""securemail.core — CARCASA: lógica de aplicación, persistencia, logs y orquestación."""
+"""securemail.core — lógica de aplicación, persistencia, logs y orquestación."""

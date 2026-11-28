@@ -10,8 +10,6 @@ su mismo nombre. Ejemplo::
 
 Cada prueba recibe una base de datos NUEVA en una carpeta temporal, de modo
 que las pruebas son independientes y reproducibles (lo pide el enunciado).
-
-Este fichero es CARCASA: ya está completo.
 """
 
 from __future__ import annotations

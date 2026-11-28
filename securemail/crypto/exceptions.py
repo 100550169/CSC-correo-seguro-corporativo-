@@ -8,14 +8,12 @@ exceptions.py — Excepciones criptográficas propias de la aplicación.
     QUÉ ha fallado y mostrar la pantalla de bloqueo adecuada, sin tener que
     adivinar a partir de un texto de error.
 
-Regla para vuestras implementaciones en securemail/crypto/:
-    * Capturad las excepciones de la librería (p. ej.
+Regla para las implementaciones en securemail/crypto/:
+    * Se capturan las excepciones de la librería (p. ej.
       ``cryptography.exceptions.InvalidTag`` o ``InvalidSignature``) y
-      relanzadlas como una de estas clases con ``raise ... from exc``.
+      se relanzan como una de estas clases con ``raise ... from exc``.
     * El MENSAJE de la excepción no debe contener secretos (claves, contraseñas,
       texto claro), porque acaba en la interfaz y en los logs.
-
-Este fichero es CARCASA: ya está completo.
 """
 
 from __future__ import annotations

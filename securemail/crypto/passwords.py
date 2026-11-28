@@ -3,9 +3,9 @@ passwords.py — Almacenamiento y verificación de contraseñas.
 
 Cubre el punto 1 del enunciado ("Registro y autenticación de usuarios") y el
 criterio de la rúbrica "Autenticación de usuarios" (1,5 puntos).
-Requisito RF-01 de vuestra especificación.
+Requisito RF-01 de la especificación.
 
-Requisitos que debéis cumplir (de vuestra especificación técnica):
+Requisitos que cumple (de la especificación técnica):
     * PROHIBIDO guardar la contraseña en claro o con un hash simple
       (MD5, SHA-1, SHA-256 sin sal).
     * Usar una función de derivación lenta y con sal: Argon2id (recomendada),

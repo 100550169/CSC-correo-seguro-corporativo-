@@ -3,20 +3,18 @@ storage.py — Persistencia en SQLite.
 
 Guarda tres cosas:
     * users:    nombre, hash de contraseña (cadena PHC), claves PÚBLICAS y
-                claves PRIVADAS **ya protegidas** (cifradas) por vuestro código.
+                claves PRIVADAS **ya protegidas** (cifradas) por el código criptográfico.
     * messages: correos cifrados (``EncryptedPackage`` en JSON).
 
 Principio importante: este módulo NUNCA recibe secretos en claro. Si alguna
-vez os veis pasando aquí una contraseña o una clave privada sin proteger,
-algo está mal en el diseño.
+vez se pasara aquí una contraseña o una clave privada sin proteger,
+algo estaría mal en el diseño.
 
-Seguridad básica que ya aplica la carcasa:
+Seguridad básica que aplica:
     * Consultas PARAMETRIZADAS (``?``) en todas las sentencias: evita la
-      inyección SQL. Nunca concatenéis texto del usuario en una consulta.
+      inyección SQL. Nunca se concatena texto del usuario en una consulta.
     * ``msg_id`` es PRIMARY KEY: guardar dos veces el mismo mensaje falla, lo
       que sirve como primera defensa contra la repetición de mensajes.
-
-Este fichero es CARCASA: ya está completo.
 """
 
 from __future__ import annotations

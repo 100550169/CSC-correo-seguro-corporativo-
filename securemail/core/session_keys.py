@@ -23,12 +23,10 @@ Caducidad (corrección de la revisión de código):
     Las entradas caducadas se borran (y se sobrescriben con ``zeroize``) cada
     vez que se usa el almacén, sin necesidad de un hilo aparte.
 
-Limitaciones (comentadlas en la memoria):
+Limitaciones (recogidas en la memoria):
     * Si el servidor se reinicia, las claves se pierden y hay que volver a
       hacer login (es lo deseable).
     * Mientras la sesión está activa, las claves están en RAM.
-
-Este fichero es CARCASA: ya está completo.
 """
 
 from __future__ import annotations

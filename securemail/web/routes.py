@@ -1,7 +1,7 @@
 """
 routes.py — Rutas (pantallas) de la interfaz web.
 
-Pantallas (sección 4 de vuestra especificación):
+Pantallas:
     /login, /register  -> Pantalla de autenticación
     /inbox, /sent      -> Bandeja de entrada / enviados
     /message/<id>      -> Visor con tarjeta de ESTADO DE SEGURIDAD
@@ -10,13 +10,11 @@ Pantallas (sección 4 de vuestra especificación):
     /api/logs          -> Datos de la consola de auditoría (JSON)
     /preview           -> MODO MAQUETA (ver config.PREVIEW_MODE_ENABLED)
 
-Patrón para funciones criptográficas aún sin implementar:
+Funciones criptográficas no disponibles:
     Cualquier ``NotImplementedError`` que suba desde securemail/crypto/ se
     captura aquí, se registra en la consola como PENDIENTE y se muestra al
     usuario "Pendiente de implementar: <función>". Así la app nunca se rompe
-    mientras vais completando la práctica.
-
-Este fichero es CARCASA: ya está completo.
+    si falta alguna función.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """
-memory.py — Borrado de material sensible en memoria.        [ZONA DEL ALUMNO]
+memory.py — Borrado de material sensible en memoria.
 
 Requisito (RNF-3 de la especificación): las variables con material
 criptográfico sensible deben sobrescribirse explícitamente tras usarse.

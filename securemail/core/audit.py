@@ -5,8 +5,8 @@ El enunciado recomienda "mostrar el resultado en un log o en un mensaje de
 depuración, junto con el tipo de algoritmo y la longitud de clave utilizada",
 pero "nunca claves, contraseñas u otros secretos".
 
-Este módulo ofrece una única función pública que debéis usar desde
-vuestro código criptográfico::
+Este módulo ofrece una única función pública que se usa desde
+el código criptográfico::
 
     from securemail.core.audit import log_crypto
 
@@ -30,12 +30,10 @@ AISLAMIENTO ENTRE USUARIOS (corrección de la revisión de código)
 
 PROTECCIÓN CONTRA FUGAS
     ``log_crypto`` solo acepta campos de una LISTA BLANCA (``ALLOWED_FIELDS``).
-    Si intentáis registrar un campo que no está en la lista (por ejemplo
+    Si se intenta registrar un campo que no está en la lista (por ejemplo
     ``password=...`` o ``private_key=...``) se lanza ``ValueError``: así un
-    despiste no acaba escribiendo un secreto en disco. Si necesitáis un campo
-    nuevo y NO es secreto, añadidlo a la lista blanca de forma consciente.
-
-Este fichero es CARCASA: ya está completo.
+    despiste no acaba escribiendo un secreto en disco. Un campo
+    nuevo que NO sea secreto se añade a la lista blanca de forma consciente.
 """
 
 from __future__ import annotations

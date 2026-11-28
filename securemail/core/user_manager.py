@@ -1,20 +1,20 @@
 """
 user_manager.py — Registro e inicio de sesión de empleados.
 
-Es la clase ``UserManager`` del esqueleto de vuestra especificación. Aquí
+Es la clase ``UserManager``. Aquí
 está la LÓGICA DE APLICACIÓN (validar entradas, consultar la BD, limitar
 intentos), mientras que las operaciones criptográficas se delegan en
 ``securemail/crypto/passwords.py`` y ``securemail/crypto/keys.py``, que
-implementáis vosotros. El enunciado valora esta "separación razonable entre
+implementan los alumnos. El enunciado valora esta "separación razonable entre
 lógica de aplicación y operaciones criptográficas".
 
 Flujo de REGISTRO
     1. Validar nombre y contraseña (formato, longitud).
     2. Comprobar que el usuario no existe.
-    3. passwords.hash_password(...)              -> cadena PHC         [alumnos]
-    4. keys.generate_encryption_keypair()        -> par RSA            [alumnos]
-    5. keys.generate_signing_keypair()           -> par Ed25519        [alumnos]
-    6. keys.protect_private_key(...) x2          -> privadas cifradas  [alumnos]
+    3. passwords.hash_password(...)              -> cadena PHC
+    4. keys.generate_encryption_keypair()        -> par RSA
+    5. keys.generate_signing_keypair()           -> par Ed25519
+    6. keys.protect_private_key(...) x2          -> privadas cifradas
     7. Guardar en la BD (solo PHC, públicas y privadas PROTEGIDAS).
 
 Flujo de LOGIN
@@ -22,9 +22,7 @@ Flujo de LOGIN
        intentos fallidos.
     2. passwords.verify_password(...)            (incluso si el usuario no
        existe, contra passwords.dummy_phc(), para no revelar si existe)
-    3. keys.unprotect_private_key(...) x2        -> claves en memoria  [alumnos]
-
-Este fichero es CARCASA: ya está completo.
+    3. keys.unprotect_private_key(...) x2        -> claves en memoria
 """
 
 from __future__ import annotations
@@ -112,7 +110,7 @@ class UserManager:
         if self._storage.user_exists(username):
             raise ValueError("Ese nombre de usuario ya está registrado.")
 
-        # --- Operaciones criptográficas (implementadas por los alumnos) ---
+        # --- Operaciones criptográficas ---
         password_phc = passwords.hash_password(password)
         enc_private_pem, enc_public_pem = keys.generate_encryption_keypair()
         sig_private_pem, sig_public_pem = keys.generate_signing_keypair()
